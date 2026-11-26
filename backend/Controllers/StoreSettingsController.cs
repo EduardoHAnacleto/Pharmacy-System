@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Storefront.Api.DTOs.Store;
+using Storefront.Api.Infrastructure;
 using Storefront.Api.Models;
 using Storefront.Api.Services;
 
@@ -35,6 +36,7 @@ namespace Storefront.Api.Controllers
         /// <summary>Returns the shop's public configuration.</summary>
         [HttpGet]
         [AllowAnonymous]
+        [EdgeCacheable]
         public async Task<ActionResult<StoreSettingsDto>> Get(CancellationToken ct) =>
             Ok(await _settings.GetAsync(ct));
 

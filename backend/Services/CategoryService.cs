@@ -43,10 +43,10 @@ namespace Storefront.Api.Services
         private const string PromotionScope = "item-promotions";
 
         private readonly AppDbContext _context;
-        private readonly RedisService _cache;
+        private readonly IVersionedCache _cache;
         private readonly IAuditLogger _audit;
 
-        public CategoryService(AppDbContext context, RedisService cache, IAuditLogger audit)
+        public CategoryService(AppDbContext context, IVersionedCache cache, IAuditLogger audit)
         {
             _context = context;
             _cache = cache;

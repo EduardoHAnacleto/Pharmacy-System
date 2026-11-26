@@ -4,19 +4,19 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Storefront.Api.Data;
 using Testcontainers.MySql;
-using Testcontainers.Redis;
 using Xunit;
 
 namespace Storefront.Api.Tests.Integration;
 
 /// <summary>
-/// Boots the real API against throwaway MySQL and Redis containers.
+/// Boots the real API against a throwaway MySQL container.
 /// </summary>
 /// <remarks>
-/// Real dependencies rather than an in-memory provider: the defects worth
+/// A real database rather than an in-memory provider: the defects worth
 /// catching here are provider-specific — column types, the composite index,
-/// unique constraints, cache key versioning — and an in-memory database has
-/// opinions about none of them.
+/// unique constraints — and an in-memory database has opinions about none of
+/// them. The read cache lives in the API's own memory since Redis was retired
+/// (ADR 0009), so each host built from this fixture has a cache of its own.
 /// <para>
 /// Requires a working Docker daemon. Containers are built inside
 /// <see cref="InitializeAsync"/> rather than in field initialisers because
@@ -33,7 +33,6 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     public const string AdminPassword = "test-admin-password";
 
     private MySqlContainer? _mysql;
-    private RedisContainer? _redis;
 
     /// <summary>False when there is no usable Docker daemon; tests then skip.</summary>
     public bool DockerAvailable { get; private set; }
@@ -49,12 +48,7 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
                 .WithPassword("pharmacy")
                 .Build();
 
-            _redis = new RedisBuilder()
-                .WithImage("redis:7")
-                .Build();
-
             await _mysql.StartAsync();
-            await _redis.StartAsync();
 
             DockerAvailable = true;
         }
@@ -86,7 +80,6 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         // Only reached once the containers are up: every test guards on
         // DockerAvailable before it asks for a client.
         builder.UseSetting("ConnectionStrings:DefaultConnection", _mysql!.GetConnectionString());
-        builder.UseSetting("ConnectionStrings:Redis", _redis!.GetConnectionString());
         builder.UseSetting("Jwt:SigningKey", SigningKey);
         builder.UseSetting("AdminSeed:Username", AdminUsername);
         builder.UseSetting("AdminSeed:Password", AdminPassword);
@@ -106,9 +99,6 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
 
         if (_mysql != null)
             await _mysql.DisposeAsync();
-
-        if (_redis != null)
-            await _redis.DisposeAsync();
     }
 }
 

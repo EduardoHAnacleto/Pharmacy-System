@@ -72,7 +72,7 @@ namespace Storefront.Api.Services
 
             if (existing != null)
             {
-                if (existing.IsMissing && _storage.Exists(existing.FilePath))
+                if (existing.IsMissing && await _storage.ExistsAsync(existing.FilePath, ct))
                 {
                     existing.IsMissing = false;
                     await _context.SaveChangesAsync(ct);
@@ -106,7 +106,9 @@ namespace Storefront.Api.Services
             {
                 // Two concurrent uploads of identical bytes: the unique index wins,
                 // so drop the file just written and reuse the row that landed.
-                _storage.Delete(filePath);
+                // Not the request's token: a client that hung up mid-upload
+                // must not leave the orphaned object behind.
+                await _storage.DeleteAsync(filePath, CancellationToken.None);
 
                 var winner = await _context.MediaAssets
                     .FirstOrDefaultAsync(a => a.ContentHash == contentHash, ct);

@@ -1,11 +1,12 @@
-using Microsoft.AspNetCore.SignalR;
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Storefront.Api.Data;
 using Storefront.Api.DTOs;
 using Storefront.Api.DTOs.ItemPromotion;
-using Storefront.Api.Hubs;
 using Storefront.Api.Mapping;
 using Storefront.Api.Models;
+using Storefront.Api.Options;
 using Storefront.Api.Utility;
 
 namespace Storefront.Api.Services
@@ -69,26 +70,32 @@ namespace Storefront.Api.Services
         private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
 
         private readonly AppDbContext _context;
-        private readonly RedisService _cache;
+        private readonly IVersionedCache _cache;
         private readonly IMediaAssetService _media;
         private readonly IAuditLogger _audit;
-        private readonly IHubContext<PromotionsHub> _hub;
         private readonly ILogger<PromotionService> _logger;
+
+        /// <summary>The storage's public origin, joined onto every image path.</summary>
+        private readonly string _imageBaseUrl;
+
+        private readonly Expression<Func<ItemPromotion, ItemPromotionResponseDto>> _toDto;
 
         public PromotionService(
             AppDbContext context,
-            RedisService cache,
+            IVersionedCache cache,
             IMediaAssetService media,
             IAuditLogger audit,
-            IHubContext<PromotionsHub> hub,
+            IOptions<StorageOptions> storage,
             ILogger<PromotionService> logger)
         {
             _context = context;
             _cache = cache;
             _media = media;
             _audit = audit;
-            _hub = hub;
             _logger = logger;
+
+            _imageBaseUrl = storage.Value.PublicBaseUrl;
+            _toDto = ItemPromotionMapping.ToResponseDto(_imageBaseUrl);
         }
 
         // ===============================
@@ -140,9 +147,9 @@ namespace Storefront.Api.Services
 
             await RecordTransitionAsync(promotion, null, status, userId, "created", ct);
             await _audit.RecordAsync(userId, userName, "create", nameof(ItemPromotion), promotion.Id, null, ct);
-            await NotifyChangedAsync();
+            await InvalidateCacheAsync();
 
-            return new PromotionResult(true, promotion.ToDto());
+            return new PromotionResult(true, promotion.ToDto(_imageBaseUrl));
         }
 
         // ===============================
@@ -186,9 +193,9 @@ namespace Storefront.Api.Services
                 await RecordTransitionAsync(promotion, previousStatus, promotion.Status, userId, "edited", ct);
 
             await _audit.RecordAsync(userId, null, "update", nameof(ItemPromotion), id, null, ct);
-            await NotifyChangedAsync();
+            await InvalidateCacheAsync();
 
-            return new PromotionResult(true, promotion.ToDto());
+            return new PromotionResult(true, promotion.ToDto(_imageBaseUrl));
         }
 
         // ===============================
@@ -218,9 +225,9 @@ namespace Storefront.Api.Services
             await RecordTransitionAsync(
                 promotion, previousStatus, PromotionStatus.Archived, userId, "archived", ct);
             await _audit.RecordAsync(userId, null, "archive", nameof(ItemPromotion), id, null, ct);
-            await NotifyChangedAsync();
+            await InvalidateCacheAsync();
 
-            return new PromotionResult(true, promotion.ToDto());
+            return new PromotionResult(true, promotion.ToDto(_imageBaseUrl));
         }
 
         // ===============================
@@ -283,9 +290,9 @@ namespace Storefront.Api.Services
             await _audit.RecordAsync(
                 userId, userName, "reactivate", nameof(ItemPromotion), clone.Id,
                 $"{{\"sourcePromotionId\":{source.Id}}}", ct);
-            await NotifyChangedAsync();
+            await InvalidateCacheAsync();
 
-            return new PromotionResult(true, clone.ToDto());
+            return new PromotionResult(true, clone.ToDto(_imageBaseUrl));
         }
 
         // ===============================
@@ -296,7 +303,7 @@ namespace Storefront.Api.Services
                 await _context.ItemPromotions
                     .AsNoTracking()
                     .Where(p => p.Id == id)
-                    .Select(ItemPromotionMapping.ToResponseDto)
+                    .Select(_toDto)
                     .FirstOrDefaultAsync(ct));
 
         public Task<List<ItemPromotionResponseDto>> GetAllAsync(CancellationToken ct = default) =>
@@ -305,7 +312,7 @@ namespace Storefront.Api.Services
                     .AsNoTracking()
                     .Where(p => p.Status != PromotionStatus.Archived)
                     .OrderBy(p => p.DateEnd)
-                    .Select(ItemPromotionMapping.ToResponseDto)
+                    .Select(_toDto)
                     .ToListAsync(ct));
 
         public Task<PagedResultDto<ItemPromotionResponseDto>> GetByStatusAsync(
@@ -328,7 +335,7 @@ namespace Storefront.Api.Services
                     .OrderByDescending(p => p.CreatedAt)
                     .Skip((page - 1) * pageSize)
                     .Take(pageSize)
-                    .Select(ItemPromotionMapping.ToResponseDto)
+                    .Select(_toDto)
                     .ToListAsync(ct);
 
                 return Page(items, page, pageSize, totalItems);
@@ -342,7 +349,7 @@ namespace Storefront.Api.Services
 
                 return await VisibleAt(now)
                     .OrderBy(p => p.DateEnd)
-                    .Select(ItemPromotionMapping.ToResponseDto)
+                    .Select(_toDto)
                     .ToListAsync(ct);
             });
 
@@ -358,7 +365,7 @@ namespace Storefront.Api.Services
 
                     return await query
                         .OrderByDescending(p => p.CreatedAt)
-                        .Select(ItemPromotionMapping.ToResponseDto)
+                        .Select(_toDto)
                         .ToListAsync(ct);
                 });
 
@@ -387,7 +394,7 @@ namespace Storefront.Api.Services
                 var items = await Sort(query, normalised.Sort)
                     .Skip((page - 1) * pageSize)
                     .Take(pageSize)
-                    .Select(ItemPromotionMapping.ToResponseDto)
+                    .Select(_toDto)
                     .ToListAsync(ct);
 
                 return Page(items, page, pageSize, totalItems);
@@ -545,10 +552,15 @@ namespace Storefront.Api.Services
             await _context.SaveChangesAsync(ct);
         }
 
-        private async Task NotifyChangedAsync()
-        {
-            await _cache.InvalidateScopeAsync(PromotionScope);
-            await _hub.Clients.All.SendAsync("PromotionsChanged");
-        }
+        /// <summary>
+        /// Drops this process's cached promotion reads after a write.
+        /// </summary>
+        /// <remarks>
+        /// It also used to broadcast "PromotionsChanged" over SignalR so open
+        /// storefronts reloaded. That channel is gone (ADR 0009): every open tab
+        /// held a WebSocket straight to the origin. Cloudflare's copy of the public
+        /// reads is not touched here; it expires within the minute on its own.
+        /// </remarks>
+        private Task InvalidateCacheAsync() => _cache.InvalidateScopeAsync(PromotionScope);
     }
 }

@@ -36,14 +36,14 @@ namespace Storefront.Api.Services
         private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
 
         private readonly AppDbContext _context;
-        private readonly RedisService _cache;
+        private readonly IVersionedCache _cache;
         private readonly IAuditLogger _audit;
         private readonly IConfiguration _configuration;
         private readonly ILogger<StoreSettingsService> _logger;
 
         public StoreSettingsService(
             AppDbContext context,
-            RedisService cache,
+            IVersionedCache cache,
             IAuditLogger audit,
             IConfiguration configuration,
             ILogger<StoreSettingsService> logger)

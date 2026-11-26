@@ -3,7 +3,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Storefront.Api.DTOs;
 using Storefront.Api.DTOs.ItemPromotion;
+using Storefront.Api.Infrastructure;
+using Microsoft.Extensions.Options;
+using Storefront.Api.Mapping;
 using Storefront.Api.Models;
+using Storefront.Api.Options;
 using Storefront.Api.Services;
 
 namespace Storefront.Api.Controllers
@@ -18,11 +22,16 @@ namespace Storefront.Api.Controllers
     {
         private readonly IPromotionService _promotions;
         private readonly IMediaAssetService _media;
+        private readonly string _imageBaseUrl;
 
-        public ItemPromotionController(IPromotionService promotions, IMediaAssetService media)
+        public ItemPromotionController(
+            IPromotionService promotions,
+            IMediaAssetService media,
+            IOptions<StorageOptions> storage)
         {
             _promotions = promotions;
             _media = media;
+            _imageBaseUrl = storage.Value.PublicBaseUrl;
         }
 
         // ===============================
@@ -111,6 +120,7 @@ namespace Storefront.Api.Controllers
         // GET BY ID
         // ===============================
         [HttpGet("{id:int}")]
+        [EdgeCacheable]
         public async Task<IActionResult> GetById(int id, CancellationToken ct)
         {
             var promotion = await _promotions.GetByIdAsync(id, ct);
@@ -181,7 +191,7 @@ namespace Storefront.Api.Controllers
                 Items = assets.ConvertAll(a => new MediaAssetDto
                 {
                     Id = a.Id,
-                    Url = a.FilePath,
+                    Url = PublicImageUrl.Build(_imageBaseUrl, a.FilePath),
                     MimeType = a.MimeType,
                     ByteSize = a.ByteSize,
                     IsMissing = a.IsMissing,
@@ -198,14 +208,17 @@ namespace Storefront.Api.Controllers
         // STOREFRONT READS
         // ===============================
         [HttpGet("all")]
+        [EdgeCacheable]
         public async Task<IActionResult> GetAll(CancellationToken ct) =>
             Ok(await _promotions.GetAllAsync(ct));
 
         [HttpGet("active/all")]
+        [EdgeCacheable]
         public async Task<IActionResult> GetActive(CancellationToken ct) =>
             Ok(await _promotions.GetActiveAsync(ct));
 
         [HttpGet("created-after")]
+        [EdgeCacheable]
         public async Task<IActionResult> GetAllCreatedAfter(
             [FromQuery] DateTime? minCreatedAt, CancellationToken ct) =>
             Ok(await _promotions.GetCreatedAfterAsync(minCreatedAt, ct));
@@ -218,6 +231,7 @@ namespace Storefront.Api.Controllers
         /// unfiltered request behaves exactly as before.
         /// </remarks>
         [HttpGet("active")]
+        [EdgeCacheable]
         public async Task<IActionResult> GetActivePaged(
             CancellationToken ct,
             [FromQuery] int page = 1,
@@ -227,6 +241,7 @@ namespace Storefront.Api.Controllers
             Ok(await _promotions.GetActivePagedAsync(page, pageSize, timeZone, filter, ct));
 
         [HttpGet("categories/all")]
+        [EdgeCacheable]
         public async Task<IActionResult> GetAllCategories(CancellationToken ct) =>
             Ok(await _promotions.GetCategoriesAsync(ct));
 

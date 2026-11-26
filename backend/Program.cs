@@ -13,9 +13,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
-using StackExchange.Redis;
 using Storefront.Api.Data;
-using Storefront.Api.Hubs;
 using Storefront.Api.Infrastructure;
 using Storefront.Api.Options;
 using Storefront.Api.Services;
@@ -71,13 +69,45 @@ if (string.IsNullOrWhiteSpace(connectionString))
         + "ConnectionStrings__DefaultConnection environment variable.");
 }
 
-var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
-if (string.IsNullOrWhiteSpace(redisConnectionString))
+// Where promotion images live. Validated here for the same reason as the
+// connection string: an R2 setup missing its bucket or its public domain would
+// otherwise start cleanly and fail on the first upload, or - worse - serve image
+// URLs that point nowhere.
+var storageOptions = builder.Configuration.GetSection(StorageOptions.SectionName).Get<StorageOptions>()
+                     ?? new StorageOptions();
+
+if (storageOptions.UsesS3)
+{
+    var s3 = storageOptions.S3;
+    var missing = new[]
+        {
+            ("Storage:S3:ServiceUrl", s3.ServiceUrl),
+            ("Storage:S3:Bucket", s3.Bucket),
+            ("Storage:S3:AccessKeyId", s3.AccessKeyId),
+            ("Storage:S3:SecretAccessKey", s3.SecretAccessKey),
+            ("Storage:PublicBaseUrl", storageOptions.PublicBaseUrl),
+        }
+        .Where(setting => string.IsNullOrWhiteSpace(setting.Item2))
+        .Select(setting => setting.Item1)
+        .ToList();
+
+    if (missing.Count > 0)
+    {
+        throw new InvalidOperationException(
+            "Storage:Provider is S3 but these settings are empty: "
+            + string.Join(", ", missing)
+            + ". Set them as environment variables, e.g. Storage__S3__Bucket.");
+    }
+}
+else if (!string.Equals(storageOptions.Provider, StorageOptions.LocalProvider, StringComparison.OrdinalIgnoreCase))
 {
     throw new InvalidOperationException(
-        "ConnectionStrings:Redis is not configured. Set the "
-        + "ConnectionStrings__Redis environment variable.");
+        $"Storage:Provider must be '{StorageOptions.LocalProvider}' or "
+        + $"'{StorageOptions.S3Provider}', not '{storageOptions.Provider}'.");
 }
+
+var proxyOptions = builder.Configuration.GetSection(ProxyOptions.SectionName).Get<ProxyOptions>()
+                   ?? new ProxyOptions();
 
 // Comma-separated list, e.g. "https://shop.example.com,http://localhost:5173".
 var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
@@ -101,12 +131,14 @@ if (jwtOptions.SigningKey.Length < 32)
 builder.Services.Configure<JwtOptions>(
     builder.Configuration.GetSection(JwtOptions.SectionName));
 
-builder.Services.AddControllers();
+builder.Services.Configure<StorageOptions>(
+    builder.Configuration.GetSection(StorageOptions.SectionName));
+builder.Services.Configure<EdgeCacheOptions>(
+    builder.Configuration.GetSection(EdgeCacheOptions.SectionName));
 
-builder.Services.AddSignalR(options =>
-{
-    options.EnableDetailedErrors = builder.Environment.IsDevelopment();
-});
+// text/plain JSON, only where an endpoint opts in - see TextPlainJson.cs.
+builder.Services.AddControllers(options =>
+    options.InputFormatters.Add(new TextPlainJsonInputFormatter()));
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -174,7 +206,14 @@ builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
-builder.Services.AddSingleton<IPromotionImageStorage, PromotionImageStorage>();
+if (storageOptions.UsesS3)
+    builder.Services.AddSingleton<IPromotionImageStorage, S3PromotionImageStorage>();
+else
+    builder.Services.AddSingleton<IPromotionImageStorage, LocalPromotionImageStorage>();
+
+// Reads cached in this process (ADR 0006's versioned keys). Redis held them
+// until Cloudflare took over the public reads - see MemoryVersionedCache.
+builder.Services.AddSingleton<IVersionedCache, MemoryVersionedCache>();
 
 // Records status transitions and reconciles missing image files.
 builder.Services.AddHostedService<PromotionMaintenanceService>();
@@ -290,24 +329,23 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
-// Redis
-builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
-{
-    var options = ConfigurationOptions.Parse(redisConnectionString);
-    options.AbortOnConnectFail = false;
-    return ConnectionMultiplexer.Connect(options);
-});
-builder.Services.AddSingleton<RedisService>();
-
 // Health checks. "ready" is the gate for orchestration; "live" only reports that
 // the process is up, so a database blip does not trigger a restart loop.
 builder.Services.AddHealthChecks()
-    .AddDbContextCheck<AppDbContext>("database", tags: ["ready"])
-    .AddCheck<RedisHealthCheck>("redis", tags: ["ready"]);
+    .AddDbContextCheck<AppDbContext>("database", tags: ["ready"]);
 
 // CORS
 builder.Services.AddCors(options =>
 {
+    // The cacheable public reads (see EdgeCacheableAttribute). Cloudflare keeps
+    // one copy per URL for every visitor, so the answer must not depend on who
+    // asked: any origin, never credentials.
+    options.AddPolicy(EdgeCacheableAttribute.CorsPolicyName, policy => policy
+        .AllowAnyOrigin()
+        .AllowAnyHeader()
+        .WithMethods("GET", "HEAD")
+        .SetPreflightMaxAge(TimeSpan.FromHours(2)));
+
     options.AddPolicy("FrontendPolicy", policy =>
     {
         if (allowedOrigins.Length == 0)
@@ -323,7 +361,13 @@ builder.Services.AddCors(options =>
             .WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
-            .AllowCredentials();
+            .AllowCredentials()
+
+            // With the storefront on another host, every admin call and every
+            // JSON POST is preceded by an OPTIONS preflight. Letting the browser
+            // remember the answer keeps those off the origin; Chromium caps the
+            // value at two hours, so there is no point asking for more.
+            .SetPreflightMaxAge(TimeSpan.FromHours(2));
     });
 });
 
@@ -357,7 +401,14 @@ var app = builder.Build();
 // First in the pipeline so it also catches failures from the middleware below.
 app.UseExceptionHandler();
 
+// Before anything that reads the client address - the rate limiter above all.
+app.UseClientIpFromHeader(proxyOptions.ClientIpHeader);
+
 app.UseSerilogRequestLogging();
+
+// Every /api response is no-store unless an endpoint marks itself
+// [EdgeCacheable]. See EdgeCaching.cs.
+app.UseApiNoStoreByDefault();
 
 // Before routing, so model binding runs under it. The providers are cleared on
 // purpose: without that, Accept-Language would let a client decide how this
@@ -387,9 +438,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-
-app.MapHub<PromotionsHub>("/promotionsHub")
-    .RequireCors("FrontendPolicy");
 
 // Liveness: the process responds. Deliberately has no dependency checks.
 app.MapHealthChecks("/health", new HealthCheckOptions

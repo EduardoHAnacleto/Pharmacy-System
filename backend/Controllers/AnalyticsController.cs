@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Storefront.Api.DTOs.Analytics;
+using Storefront.Api.Infrastructure;
 using Storefront.Api.Models;
 using Storefront.Api.Services;
 
@@ -32,6 +33,7 @@ namespace Storefront.Api.Controllers
         [HttpPost("events")]
         [AllowAnonymous]
         [EnableRateLimiting("events")]
+        [AcceptsTextPlainJson]
         public async Task<IActionResult> Track(
             [FromBody] TrackEventBatchDto batch, CancellationToken ct)
         {
