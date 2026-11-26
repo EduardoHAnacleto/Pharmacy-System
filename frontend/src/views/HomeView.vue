@@ -88,13 +88,12 @@ import { useSettingsStore } from '@/stores/settings'
 import HeroBanner from '@/components/HeroBanner.vue'
 import ProductGrid from '@/components/ProductGrid.vue'
 import PromotionFilters from '@/components/PromotionFilters.vue'
-import { startSignalR, onPromotionsChanged } from '@/services/signalr'
 import { useInfinitePromotions } from '@/hooks/useInfinitePromotions'
 import { endingSoonIn } from '@/utils/promotionUrgency'
 import type { PromotionFilter } from '@/services/itemPromotionService'
 
 const { t } = useI18n()
-const { promotions, loading, hasMore, error, totalItems, loadMore, reload, applyFilter } =
+const { promotions, loading, hasMore, error, totalItems, loadMore, applyFilter } =
   useInfinitePromotions()
 
 const settings = useSettingsStore()
@@ -198,18 +197,13 @@ async function onFilterChange(filter: PromotionFilter) {
   await applyFilter(filter)
 }
 
-onMounted(async () => {
-  startSignalR()
-
-  // reload(), not reset() + loadMore(). The latter empties the grid and then
-  // returns without doing anything if a page request is already open — and the
-  // response to that one, when it lands, appends page N to an empty list, so
-  // pages one to N-1 simply vanish until the visitor scrolls again. A promotion
-  // changing while the grid is loading is exactly when this fires.
-  onPromotionsChanged(() => {
-    void reload()
-  })
-
+// No realtime channel. Each open tab used to hold a SignalR WebSocket to the
+// API so the grid could reload itself when a promotion changed - one permanent
+// connection per visitor, straight to the origin, which is exactly the load the
+// Cloudflare edge cache exists to keep off it. The edge holds the list for under
+// a minute, so a visitor who opens or reloads the page sees the change; one who
+// has it open sees it on their next visit. See docs/adr/0009.
+onMounted(() => {
   observer = new IntersectionObserver(
     (entries) => {
       const [entry] = entries

@@ -1,12 +1,43 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
-// Same-origin relative base URL. nginx proxies /api to the backend container in
-// the built image, and vite.config.ts proxies it during development, so the
-// bundle never needs to know the API's host or port.
+/**
+ * Origin of the API, without a trailing slash; empty means "this origin".
+ *
+ * Empty for the all-in-one image (nginx proxies /api) and for `npm run dev`
+ * (Vite proxies it). Set at build time for Cloudflare Pages, where the SPA is
+ * served from the edge and the API from the EC2 host behind its own hostname.
+ */
+export const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+
+/** The versioned API root every request is relative to. */
+export const API_ROOT = `${API_ORIGIN}/api/v1`
+
+/**
+ * How long a request may take before the storefront gives up on it.
+ *
+ * There was no limit, so the wait was whatever the network decided. With the
+ * API container stopped, nginx held each request 20-35 s before answering 502,
+ * and the visitor watched "Carregando produtos..." the whole time. A bound on
+ * this side holds whatever sits in between - nginx, Cloudflare, a tunnel - and
+ * hands the list its error state, and its retry button, in seconds. Fifteen
+ * leaves room for a slow phone connection on a cold cache.
+ */
+export const REQUEST_TIMEOUT_MS = 15_000
+
+/** Uploads carry an image of up to a few MB, so they get far longer. */
+export const UPLOAD_TIMEOUT_MS = 120_000
+
 const api = axios.create({
-  baseURL: '/api/v1',
-  // Required for the HttpOnly refresh cookie to travel with /auth requests.
-  withCredentials: true,
+  baseURL: API_ROOT,
+  timeout: REQUEST_TIMEOUT_MS,
+
+  // No cookies unless a request asks for them. Only /auth/* needs one - the
+  // HttpOnly refresh cookie - and those calls opt in. Everything else is either
+  // public or carries a bearer token. It matters once the API is on another
+  // host: the public reads are cached at Cloudflare's edge with
+  // `Access-Control-Allow-Origin: *`, which browsers reject for a credentialed
+  // request. Same-origin requests still send cookies either way.
+  withCredentials: false,
 })
 
 /** Requests that must never trigger a refresh attempt, to avoid a loop. */

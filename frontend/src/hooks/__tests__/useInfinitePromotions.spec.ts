@@ -80,9 +80,10 @@ describe('useInfinitePromotions', () => {
   })
 
   it('reload starts again from page one even with a request in flight', async () => {
-    // What the SignalR handler does when a promotion changes. reset() followed
-    // by loadMore() emptied the grid and then bailed out, and the in-flight
-    // page-N response repopulated it with page N alone.
+    // What applyFilter does underneath, and what the realtime handler did
+    // before it was removed. reset() followed by loadMore() emptied the grid and
+    // then bailed out, and the in-flight page-N response repopulated it with
+    // page N alone.
     let release: (result: PagedResult<ItemPromotion>) => void = () => {}
 
     getActivePromotionsPaged.mockImplementationOnce(
@@ -190,7 +191,7 @@ describe('useInfinitePromotions', () => {
     expect(error.value).toBeNull()
 
     // reset() on its own still rewinds the paging, which is what this asserts.
-    // The SignalR handler no longer pairs it with loadMore() — see the reload
+    // Nothing pairs it with loadMore() any more — see the reload
     // test above for why that pairing lost pages when a request was open.
     await loadMore()
     expect(getActivePromotionsPaged).toHaveBeenLastCalledWith(1, 12, {})

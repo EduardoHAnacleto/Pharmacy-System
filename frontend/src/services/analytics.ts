@@ -1,4 +1,17 @@
-import api from '@/services/api'
+import api, { API_ROOT } from '@/services/api'
+
+/**
+ * JSON, labelled as plain text.
+ *
+ * On Cloudflare Pages the storefront and the API are on different hosts, so
+ * every event batch is a cross-origin request. As application/json that costs
+ * an OPTIONS preflight per batch - one more request reaching the origin - and
+ * sendBeacon refuses it outright, which drops the batch flushed as the page
+ * closes: usually the one holding the WhatsApp handoff. text/plain is
+ * CORS-safelisted, so neither happens. The API accepts it on this one endpoint
+ * only (see TextPlainJson.cs).
+ */
+const EVENTS_CONTENT_TYPE = 'text/plain;charset=UTF-8'
 
 export type AnalyticsEventType =
   | 'promotion_view'
@@ -88,7 +101,9 @@ export async function flush(): Promise<void> {
   }
 
   try {
-    await api.post('/analytics/events', { events })
+    await api.post('/analytics/events', JSON.stringify({ events }), {
+      headers: { 'Content-Type': EVENTS_CONTENT_TYPE },
+    })
   } catch {
     // Dropped on purpose rather than retried: stale telemetry is worth less than
     // an unbounded queue, and a failed beacon must not surface to the visitor.
@@ -110,10 +125,8 @@ export function installUnloadFlush() {
 
     try {
       navigator.sendBeacon(
-        '/api/v1/analytics/events',
-        new Blob([payload], {
-          type: 'application/json',
-        }),
+        `${API_ROOT}/analytics/events`,
+        new Blob([payload], { type: EVENTS_CONTENT_TYPE }),
       )
     } catch {
       // Nothing further to try at this point in the page's life.

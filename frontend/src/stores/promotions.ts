@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import api from '@/services/api'
+import api, { UPLOAD_TIMEOUT_MS } from '@/services/api'
 import type { ItemPromotion, PromotionStatus } from '@/types/itemPromotion'
 import type { PagedResult } from '@/types/pagedResult'
 
@@ -151,6 +151,9 @@ export const usePromotionsStore = defineStore('promotions', {
       try {
         const { data } = await api.post<ItemPromotion>('/item-promotions', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
+          // The client-wide limit is sized for small JSON reads; an image on a
+          // phone's uplink can legitimately take longer than that.
+          timeout: UPLOAD_TIMEOUT_MS,
         })
 
         this.promotions.unshift(data)

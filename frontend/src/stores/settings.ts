@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { setLocale } from '@/i18n'
 import { getStoreSettings, updateStoreSettings } from '@/services/storeSettingsService'
+import { retryDelay } from '@/utils/retryDelays'
 import {
   DEFAULT_SETTINGS,
   type OpeningRange,
@@ -22,6 +23,10 @@ export const useSettingsStore = defineStore('settings', {
     loaded: false,
     loading: false,
     error: null as string | null,
+
+    /** Automatic retries already spent since the last success. */
+    retryAttempt: 0,
+    retryTimer: null as ReturnType<typeof setTimeout> | null,
   }),
 
   getters: {
@@ -101,8 +106,20 @@ export const useSettingsStore = defineStore('settings', {
      *
      * Safe to call again after a failure — the storefront's retry does — and a
      * failed attempt keeps whatever the last good one loaded.
+     *
+     * A failure also schedules its own retries (see retryDelays.ts). The grid's
+     * "try again" button only exists while the grid itself has failed, so when
+     * these settings were the only thing that did - a blip between two requests
+     * leaving the same instant - nothing on the page could ever ask again: the
+     * header read "Loja", the hero promised nothing and checkout ran on the
+     * default delivery fee until the visitor reloaded.
      */
     async load() {
+      // One request at a time: the grid's retry and a scheduled one can meet.
+      if (this.loading) return
+
+      // An explicit load supersedes a scheduled one.
+      this.cancelRetry()
       this.loading = true
 
       try {
@@ -114,17 +131,38 @@ export const useSettingsStore = defineStore('settings', {
         // which HeroBanner reads DEFAULT_SETTINGS as the shop's own and
         // promises free delivery until the response lands.
         this.error = null
+        this.retryAttempt = 0
 
         // Here rather than in main.ts, so a retry that succeeds switches the
         // language too, not only the first load.
         setLocale(this.settings.locale)
       } catch {
         this.error = 'Não foi possível carregar as configurações da loja.'
+        this.scheduleRetry()
       } finally {
         this.loaded = true
         this.loading = false
         this.applyBranding()
       }
+    },
+
+    /** Queues the next automatic retry, unless they are all spent. */
+    scheduleRetry() {
+      const delay = retryDelay(this.retryAttempt)
+      if (delay === null) return
+
+      this.retryAttempt++
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null
+        void this.load()
+      }, delay)
+    },
+
+    cancelRetry() {
+      if (this.retryTimer === null) return
+
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
     },
 
     async save(update: StoreSettingsUpdate) {

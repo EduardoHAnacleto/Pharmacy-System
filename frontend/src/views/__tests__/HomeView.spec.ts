@@ -14,12 +14,6 @@ vi.mock('@/services/itemPromotionService', () => ({
     getActivePromotionsPaged(page, pageSize, filter),
 }))
 
-// The realtime channel is not what these assertions are about.
-vi.mock('@/services/signalr', () => ({
-  startSignalR: vi.fn(),
-  onPromotionsChanged: vi.fn(),
-}))
-
 // jsdom has no IntersectionObserver. The fake keeps the callback so a test can
 // play the part of the visitor scrolling to the bottom.
 let scrollToBottom: () => void = () => {}

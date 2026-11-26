@@ -110,9 +110,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getCategories, type Category, type PromotionFilter } from '@/services/itemPromotionService'
+import { retryDelay } from '@/utils/retryDelays'
 
 const SORT_OPTIONS = ['endingSoon', 'priceAsc', 'priceDesc', 'newest', 'name'] as const
 
@@ -142,18 +143,41 @@ const isFiltered = computed(
 /** Whether the last attempt to fetch the categories failed. */
 let categoriesFailed = false
 
+/** Automatic retries spent since the last success, and the one queued. */
+let retryAttempt = 0
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+
+function cancelRetry() {
+  if (retryTimer === null) return
+
+  clearTimeout(retryTimer)
+  retryTimer = null
+}
+
 async function loadCategories() {
+  cancelRetry()
+
   try {
     categories.value = await getCategories()
     categoriesFailed = false
+    retryAttempt = 0
   } catch {
     // Without categories the chip row is simply not rendered, which leaves
-    // search and the disclosure working.
+    // search and the disclosure working - and the row comes back on its own:
+    // when only this request failed, the grid loaded fine and shows no
+    // "try again" for the visitor to press.
     categoriesFailed = true
+
+    const delay = retryDelay(retryAttempt)
+    if (delay !== null) {
+      retryAttempt++
+      retryTimer = setTimeout(() => void loadCategories(), delay)
+    }
   }
 }
 
 onMounted(loadCategories)
+onBeforeUnmount(cancelRetry)
 
 /**
  * Fetches the categories again, but only if the last attempt failed.

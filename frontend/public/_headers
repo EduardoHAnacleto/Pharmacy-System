@@ -1,0 +1,12 @@
+# Cloudflare Pages response headers (the all-in-one image sets the same policy
+# in nginx.conf; there this file is just an inert static file).
+#
+# Vite fingerprints everything under /assets/, so the bytes behind a name never
+# change: browsers may keep them for a year without asking again. HTML is left
+# to Pages' default (max-age=0, must-revalidate), so a new deploy is picked up
+# on the next navigation - a stale index.html would pin visitors to bundles
+# that no longer exist. Pages serves static files from Cloudflare's edge on
+# every plan without metering them, so none of this ever reaches the EC2 host.
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
