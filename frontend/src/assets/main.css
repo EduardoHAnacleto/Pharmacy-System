@@ -88,42 +88,53 @@ a {
   box-shadow: 0 0.5rem 1rem rgba(176, 42, 55, 0.15);
 }
 
+/*
+ * A strip across the card, directly under the image - in the flow, not a pill
+ * floating on the photo.
+ *
+ * It used to be absolutely positioned top-left while the discount sat top-right,
+ * on the same line, with nothing relating their widths. On a phone's two-column
+ * grid a card is about 165px wide, and the countdown plus "-42%" needed more
+ * than that: the discount covered the end of the label, which read "Faltam 3
+ * dia" on every final-week card. Nudging offsets would only move the breaking
+ * point to a longer label ("Termina amanhã") or a narrower phone. In the flow
+ * the strip cannot overlap anything, and a label that does not fit wraps
+ * instead of being cut. Spanning the card also makes it louder than the pill
+ * was, which is the point of it.
+ */
 .promo-ending__badge {
-  /* .card is position: relative in Bootstrap, so this anchors to the card. */
-  position: absolute;
-  top: 0.75rem;
-  left: 0.75rem;
-  z-index: 2;
-
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
-  padding: 0.35rem 0.7rem;
+  padding: 0.4rem 0.5rem;
 
-  border-radius: 50rem;
   background-color: var(--promo-ending);
   color: #fff;
 
   font-size: 0.8rem;
   font-weight: 600;
-  line-height: 1;
-
-  /* The badge sits on an uploaded photo of unknown brightness. */
-  box-shadow: 0 0.125rem 0.35rem rgba(0, 0, 0, 0.3);
+  line-height: 1.2;
+  text-align: center;
 }
 
-.promo-ending__badge--critical {
+/*
+ * The icon pulses, not the strip: scaling a full-width strip would push it past
+ * the card's own border.
+ */
+.promo-ending__badge--critical .bi {
+  display: inline-block;
   animation: promo-ending-pulse 1.8s ease-in-out infinite;
 }
 
 @keyframes promo-ending-pulse {
   50% {
-    transform: scale(1.06);
+    transform: scale(1.25);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .promo-ending__badge--critical {
+  .promo-ending__badge--critical .bi {
     animation: none;
   }
 }
@@ -155,7 +166,11 @@ a {
 }
 
 .promo-discount {
-  /* Opposite corner from .promo-ending__badge, which sits top-left. */
+  /*
+   * Top-right of the image, alone. The countdown used to share this row from
+   * the top-left corner and the two collided on narrow cards; it is now a strip
+   * under the image, so nothing competes for this line.
+   */
   position: absolute;
   top: 0.75rem;
   right: 0.75rem;

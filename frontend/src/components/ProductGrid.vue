@@ -35,8 +35,9 @@
 
             <!-- HOW MUCH OFF -->
             <!--
-              Opposite corner from the countdown on purpose: the two can appear
-              on the same card, and they say different things.
+              Over the image's top-right corner. The countdown above is a strip
+              under the image rather than a second badge up here: the two can
+              appear on the same card, and on one line they collided on phones.
             -->
             <span v-if="row.discount" class="promo-discount"> −{{ row.discount.percent }}% </span>
 

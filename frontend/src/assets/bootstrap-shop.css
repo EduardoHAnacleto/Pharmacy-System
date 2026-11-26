@@ -25,7 +25,22 @@ header.bg-dark p {
   box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
 }
 
+/*
+ * A square box, reserved before the photo arrives.
+ *
+ * object-fit: cover was here alone, and on its own it does nothing: it needs a
+ * box of fixed proportions to fill, and the image had only its natural size -
+ * which is 0 x 0 until a lazy image loads. So every card started with no media
+ * at all and grew when the photo landed, shoving the title, price and button
+ * down (layout shift), and in the meantime the countdown strip sat at the top
+ * of the card with the discount badge drawn over it. A failed image never grew.
+ *
+ * Square because the artwork is 600 x 600. Uploads are stored as sent, so a
+ * photo of another shape is centre-cropped to fill rather than making its card
+ * taller than its neighbours.
+ */
 .card-img-top {
+  aspect-ratio: 1 / 1;
   object-fit: cover;
 }
 
