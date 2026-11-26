@@ -27,7 +27,6 @@ não sobe a stack.
    | `MYSQL_ROOT_PASSWORD` | senha forte, usada só pelo container do MySQL e pelo seu healthcheck |
    | `MYSQL_USER` | nome do usuário da aplicação, ex. `storefront` — não use `root` |
    | `MYSQL_PASSWORD` | senha forte, **distinta** da de root |
-   | `REDIS_PASSWORD` | `openssl rand -base64 24` |
    | `JWT_SIGNING_KEY` | `openssl rand -base64 48`. Mínimo 32 caracteres — a API recusa subir com menos. Trocar invalida todos os tokens e desloga todos os admins |
    | `ADMIN_SEED_USERNAME` | usuário do primeiro admin |
    | `ADMIN_SEED_PASSWORD` | senha do primeiro admin |
@@ -138,7 +137,6 @@ A ordem de inicialização é imposta pelo compose e não precisa de intervenç�
 
 ```
 db (healthy) ──> migrator (roda e termina) ──> backend (healthy) ──> frontend
-redis (healthy) ─────────────────────────────┘
 ```
 
 O `migrator` é um container efêmero que aplica as migrations e sai. O `backend`
@@ -150,11 +148,11 @@ contra um schema desatualizado.
 | Endpoint | Responde |
 |---|---|
 | `GET /health` | o processo está de pé. Sem checagem de dependência, para um soluço no banco não virar loop de restart |
-| `GET /health/ready` | banco alcançável e Redis alcançável. É o que o healthcheck do compose usa |
+| `GET /health/ready` | banco alcançável. É o que o healthcheck do compose usa |
 
-Redis fora do ar retorna `Degraded`, não `Unhealthy`: o cache é otimização e a
-API responde sem ele. Marcar como `Unhealthy` tiraria o container de rotação por
-uma falha não fatal.
+Não há Redis desde a [ADR 0009](adr/0009-cloudflare-na-frente-ec2-so-com-api-e-banco.md):
+o cache de leitura vive na memória da API e não tem como ficar fora do ar sozinho.
+Produção (Cloudflare + EC2) tem o próprio passo a passo em [`deploy/README.md`](../deploy/README.md).
 
 ---
 
@@ -356,7 +354,6 @@ seja `Storefront.Api`. Não é descuido: esse nome **prefixa todos os volumes**.
 ```bash
 docker volume ls | grep pharmacy-system
 # pharmacy-system_db_data
-# pharmacy-system_redis_data
 # pharmacy-system_promotion_images
 ```
 
@@ -367,7 +364,7 @@ disco. **Só faça isso com os volumes migrados antes:**
 ```bash
 docker compose down                       # sem -v, que apagaria os volumes
 
-for v in db_data redis_data promotion_images; do
+for v in db_data promotion_images; do
   docker volume create "storefront_$v"
   docker run --rm \
     -v "pharmacy-system_$v":/from \

@@ -272,7 +272,7 @@ if (Test-Path -LiteralPath $composeFile) {
 if ($required.Count -eq 0) {
     Write-Warn 'Could not read the guards from docker-compose.yml; using the documented list.'
     $required = @('CORS_ALLOWED_ORIGINS', 'JWT_SIGNING_KEY', 'MYSQL_DATABASE',
-                  'MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD', 'MYSQL_USER', 'REDIS_PASSWORD')
+                  'MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD', 'MYSQL_USER')
 }
 
 foreach ($name in $required) {
@@ -302,7 +302,7 @@ if ($byKey.ContainsKey('JWT_SIGNING_KEY') -and -not $byKey['JWT_SIGNING_KEY'].Ha
     $jwtLen = $byKey['JWT_SIGNING_KEY'].Value.Length
     if ($jwtLen -gt 0 -and $jwtLen -lt 32) {
         Write-Problem "JWT_SIGNING_KEY is $jwtLen characters; the API requires at least 32 and exits on less."
-        Write-Info '          The database and Redis come up, then the backend container stops.'
+        Write-Info '          The database comes up, then the backend container stops.'
     }
     elseif ($jwtLen -ge 32) {
         Write-Good "JWT_SIGNING_KEY is long enough ($jwtLen characters, minimum 32)."

@@ -4,6 +4,40 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### Arquitetura: Cloudflare na frente, EC2 só com a API e o banco ([ADR 0009](docs/adr/0009-cloudflare-na-frente-ec2-so-com-api-e-banco.md))
+
+- **Frontend pronto para o Cloudflare Pages.** O endereço da API entra no build
+  (`VITE_API_BASE_URL`); `public/_headers` deixa `/assets/` imutáveis;
+  `wrangler.toml` para `pages dev`/`pages deploy`.
+- **Imagens no Cloudflare R2** (`Storage:Provider=S3`), servidas de um domínio
+  próprio com `Cache-Control: immutable`. O banco guarda o mesmo caminho neutro;
+  só `Storage:PublicBaseUrl` conhece o host. O armazenamento ficou assíncrono.
+- **Leituras públicas cacheáveis na borda** por até ~1 minuto
+  (`[EdgeCacheable]`: `public, max-age=15, s-maxage=45`, só em 2xx, com CORS `*`
+  mesmo sem `Origin`); todo o resto de `/api` sai `no-store` por padrão.
+- **IP real atrás do Tunnel** (`Proxy:ClientIpHeader=CF-Connecting-IP`), sem o
+  qual o limite de login por IP viraria um limite único para todos.
+- **Analytics como `text/plain`**: sem preflight por lote e aceito pelo
+  `sendBeacon` entre origens. A API aceita esse tipo só no endpoint de eventos.
+- **Sem Redis:** cache de leitura em memória (`MemoryVersionedCache`), mesmo
+  esquema versionado da ADR 0006.
+- **Sem SignalR:** cada aba aberta era uma conexão permanente com a origem.
+  O bundle principal caiu de 374 kB para 355 kB.
+- Deploy da EC2 em `deploy/ec2/` (API, MySQL com `low-memory.cnf`, `cloudflared`,
+  nenhuma porta publicada) e passo a passo em `deploy/README.md`.
+- Imagens do backend construíveis para ARM (Graviton): o bundle de migrations
+  deixou de ser fixo em `linux-x64`.
+- `scripts/cloud-local-up.ps1` simula a divisão na máquina: MinIO no lugar do R2
+  e o emulador do Pages servindo o SPA em outra origem.
+
+### Corrigido
+
+- **Espera de 20–35 s antes do estado de erro** quando a API cai: o cliente
+  passou a ter limite de 15 s (uploads, 120 s) e o nginx, `proxy_connect_timeout 5s`.
+- **Configurações e categorias que falhavam sozinhas não se recuperavam** — não
+  havia botão "Tentar de novo" porque a grade tinha carregado. Agora as duas
+  tentam de novo sozinhas (2 s, 5 s, 15 s) e desistem depois disso.
+
 Transformação de uma vitrine de farmácia com dados fixos no código numa vitrine
 configurável para qualquer loja. Implementado em fases; ver
 [`docs/PLANO_DE_MELHORIAS.md`](docs/PLANO_DE_MELHORIAS.md).

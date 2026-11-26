@@ -234,7 +234,7 @@ required="$(grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*:\?' docker-compose.yml 2>/dev/n
             | sed 's/^\${//; s/:?$//' | sort -u)"
 if [ -z "$required" ]; then
   warn 'Could not read the guards from docker-compose.yml; using the documented list.'
-  required=$'CORS_ALLOWED_ORIGINS\nJWT_SIGNING_KEY\nMYSQL_DATABASE\nMYSQL_PASSWORD\nMYSQL_ROOT_PASSWORD\nMYSQL_USER\nREDIS_PASSWORD'
+  required=$'CORS_ALLOWED_ORIGINS\nJWT_SIGNING_KEY\nMYSQL_DATABASE\nMYSQL_PASSWORD\nMYSQL_ROOT_PASSWORD\nMYSQL_USER'
 fi
 
 while IFS= read -r name; do
@@ -259,7 +259,7 @@ if i="$(index_of JWT_SIGNING_KEY)" && [ "${DOLLARS[$i]}" != "1" ]; then
   jwt_len=${#VALS[$i]}
   if [ "$jwt_len" -gt 0 ] && [ "$jwt_len" -lt 32 ]; then
     problem "JWT_SIGNING_KEY is $jwt_len characters; the API requires at least 32 and exits on less."
-    info '          The database and Redis come up, then the backend container stops.'
+    info '          The database comes up, then the backend container stops.'
   elif [ "$jwt_len" -ge 32 ]; then
     good "JWT_SIGNING_KEY is long enough ($jwt_len characters, minimum 32)."
   fi

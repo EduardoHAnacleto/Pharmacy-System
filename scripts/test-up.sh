@@ -49,7 +49,6 @@ MYSQL_ROOT_PASSWORD=$(secret 32)
 MYSQL_DATABASE=storefront_test
 MYSQL_USER=storefront
 MYSQL_PASSWORD=$(secret 32)
-REDIS_PASSWORD=$(secret 32)
 
 # The published ports, and the origins the API will accept. These three move
 # together: the browser calls the API from the storefront origin, so a port
