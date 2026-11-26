@@ -1,0 +1,396 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Storefront.Api.Data;
+using Storefront.Api.DTOs;
+using Storefront.Api.DTOs.Analytics;
+using Storefront.Api.DTOs.ItemPromotion;
+using Storefront.Api.Models;
+using Storefront.Api.Services;
+using Xunit;
+
+namespace Storefront.Api.Tests.Integration;
+
+/// <summary>
+/// The admin's life with a promotion past "create": edit, archive, reactivate,
+/// history - and every way each of those has to be refused.
+/// </summary>
+[Collection(ApiCollection.Name)]
+public class PromotionLifecycleTests
+{
+    private readonly ApiFixture _fixture;
+
+    public PromotionLifecycleTests(ApiFixture fixture) => _fixture = fixture;
+
+    private static string Iso(DateTime value) => value.ToString("o", CultureInfo.InvariantCulture);
+
+    private static object UpdateBody(
+        string name, DateTime start, DateTime end, bool publish = true, int categoryId = 1) => new
+        {
+            name,
+            price = 9.90m,
+            priceBefore = 19.90m,
+            dateStart = start,
+            dateEnd = end,
+            publish,
+            categoryId,
+            productType = "default",
+        };
+
+    // ===============================
+    // EDIT
+    // ===============================
+
+    [SkippableFact]
+    public async Task Editing_IsRefusedForWhatCannotBeEdited()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var start = DateTime.UtcNow.AddDays(-1);
+        var end = DateTime.UtcNow.AddDays(10);
+
+        var missing = await admin.PutAsJsonAsync("/api/v1/item-promotions/987654", UpdateBody("x", start, end));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        var promotion = await TestData.CreatePromotionAsync(admin, TestData.Unique("Editavel"));
+
+        var inverted = await admin.PutAsJsonAsync(
+            $"/api/v1/item-promotions/{promotion.Id}", UpdateBody("x", end, start));
+        Assert.Equal(HttpStatusCode.BadRequest, inverted.StatusCode);
+
+        var noCategory = await admin.PutAsJsonAsync(
+            $"/api/v1/item-promotions/{promotion.Id}", UpdateBody("x", start, end, categoryId: 987654));
+        Assert.Equal(HttpStatusCode.BadRequest, noCategory.StatusCode);
+
+        (await admin.PatchAsync($"/api/v1/item-promotions/{promotion.Id}/archive", null)).EnsureSuccessStatusCode();
+
+        var archived = await admin.PutAsJsonAsync(
+            $"/api/v1/item-promotions/{promotion.Id}", UpdateBody("x", start, end));
+        Assert.Equal(HttpStatusCode.BadRequest, archived.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Unpublishing_IsRecordedInTheHistory()
+    {
+        // "Was it pulled early" is only answerable if the pull is written down.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var promotion = await TestData.CreatePromotionAsync(admin, TestData.Unique("Despublicada"));
+
+        var updated = await admin.PutAsJsonAsync(
+            $"/api/v1/item-promotions/{promotion.Id}",
+            UpdateBody(promotion.Name, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(10), publish: false));
+
+        updated.EnsureSuccessStatusCode();
+        Assert.Equal(PromotionStatus.Draft, (await updated.Content.ReadFromJsonAsync<ItemPromotionResponseDto>())!.Status);
+
+        var history = await admin.GetFromJsonAsync<List<PromotionStatusHistoryDto>>(
+            $"/api/v1/item-promotions/{promotion.Id}/history");
+
+        Assert.Contains(history!, h => h.ToStatus == PromotionStatus.Draft && h.Reason == "edited");
+    }
+
+    [SkippableFact]
+    public async Task TheHistoryOfAPromotionThatDoesNotExist_IsNotFound()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var response = await admin.GetAsync("/api/v1/item-promotions/987654/history");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    // ===============================
+    // ARCHIVE / REACTIVATE
+    // ===============================
+
+    [SkippableFact]
+    public async Task Archiving_TwiceOrNothing_IsRefused()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await admin.PatchAsync("/api/v1/item-promotions/987654/archive", null)).StatusCode);
+
+        var promotion = await TestData.CreatePromotionAsync(admin, TestData.Unique("Arquivada"));
+
+        (await admin.PatchAsync($"/api/v1/item-promotions/{promotion.Id}/archive", null)).EnsureSuccessStatusCode();
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await admin.PatchAsync($"/api/v1/item-promotions/{promotion.Id}/archive", null)).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Reactivating_NeedsASourceAndAValidWindow()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var window = new { dateStart = DateTime.UtcNow, dateEnd = DateTime.UtcNow.AddDays(5) };
+
+        var missing = await admin.PostAsJsonAsync("/api/v1/item-promotions/987654/reactivate", window);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        var promotion = await TestData.CreatePromotionAsync(admin, TestData.Unique("Reativada"));
+
+        var inverted = await admin.PostAsJsonAsync(
+            $"/api/v1/item-promotions/{promotion.Id}/duplicate",
+            new { dateStart = window.dateEnd, dateEnd = window.dateStart });
+
+        Assert.Equal(HttpStatusCode.BadRequest, inverted.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task ADraft_IsCreatedUnpublished()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var draft = await TestData.CreatePromotionAsync(admin, TestData.Unique("Rascunho"), publish: false);
+
+        Assert.Equal(PromotionStatus.Draft, draft.Status);
+    }
+
+    [SkippableFact]
+    public async Task TheService_RefusesAPromotionWithNoImage()
+    {
+        // The API's [Required] stops this first; the service must not depend on it.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+
+        using var scope = _fixture.Services.CreateScope();
+        var promotions = scope.ServiceProvider.GetRequiredService<IPromotionService>();
+
+        var result = await promotions.CreateAsync(
+            new ItemPromotionCreateRequestDto
+            {
+                Name = "Sem imagem",
+                Price = 1m,
+                DateStart = DateTime.UtcNow,
+                DateEnd = DateTime.UtcNow.AddDays(1),
+                CategoryId = 1,
+                Image = null!,
+            },
+            userId: 1,
+            userName: "admin");
+
+        Assert.False(result.Succeeded);
+    }
+
+    // ===============================
+    // LISTINGS
+    // ===============================
+
+    [SkippableFact]
+    public async Task ThePublicListings_Answer()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var created = await TestData.CreatePromotionAsync(admin, TestData.Unique("Listada"));
+
+        var all = await admin.GetFromJsonAsync<List<ItemPromotionResponseDto>>("/api/v1/item-promotions/all");
+        var active = await admin.GetFromJsonAsync<List<ItemPromotionResponseDto>>("/api/v1/item-promotions/active/all");
+        var recent = await admin.GetFromJsonAsync<List<ItemPromotionResponseDto>>(
+            $"/api/v1/item-promotions/created-after?minCreatedAt={Iso(DateTime.UtcNow.AddHours(-1))}");
+        var everything = await admin.GetFromJsonAsync<List<ItemPromotionResponseDto>>(
+            "/api/v1/item-promotions/created-after");
+
+        Assert.Contains(all!, p => p.Id == created.Id);
+        Assert.Contains(active!, p => p.Id == created.Id);
+        Assert.Contains(recent!, p => p.Id == created.Id);
+        Assert.Contains(everything!, p => p.Id == created.Id);
+    }
+
+    [SkippableTheory]
+    [InlineData("priceAsc")]
+    [InlineData("priceDesc")]
+    [InlineData("newest")]
+    [InlineData("name")]
+    [InlineData("endingSoon")]
+    public async Task TheGrid_SortsAsAsked(string sort)
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var client = _fixture.CreateClient();
+
+        var page = await client.GetFromJsonAsync<PagedResultDto<ItemPromotionResponseDto>>(
+            $"/api/v1/item-promotions/active?page=1&pageSize=50&filter.categoryId=1&filter.sort={sort}");
+
+        var items = page!.Items;
+        Assert.All(items, p => Assert.Equal(1, p.CategoryId));
+
+        switch (sort)
+        {
+            case "priceAsc":
+                Assert.Equal(items.Select(p => p.Price).Order(), items.Select(p => p.Price));
+                break;
+            case "priceDesc":
+                Assert.Equal(items.Select(p => p.Price).OrderDescending(), items.Select(p => p.Price));
+                break;
+            case "newest":
+                Assert.Equal(items.Select(p => p.CreatedAt).OrderDescending(), items.Select(p => p.CreatedAt));
+                break;
+            case "name":
+                Assert.Equal(items.Select(p => p.Name).Order(StringComparer.Ordinal), items.Select(p => p.Name), StringComparer.Ordinal);
+                break;
+            default:
+                Assert.Equal(items.Select(p => p.DateEnd).Order(), items.Select(p => p.DateEnd));
+                break;
+        }
+    }
+
+    [SkippableFact]
+    public async Task TheAdminListings_ValidateAndClamp()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var badStatus = await admin.GetAsync("/api/v1/item-promotions?status=Deleted");
+        Assert.Equal(HttpStatusCode.BadRequest, badStatus.StatusCode);
+
+        var missing = await admin.GetFromJsonAsync<Dictionary<string, int>>(
+            "/api/v1/item-promotions/missing-images/count");
+        Assert.True(missing!["count"] >= 0);
+
+        // Out-of-range paging falls back to the defaults rather than failing.
+        var media = await admin.GetFromJsonAsync<PagedResultDto<MediaAssetDto>>(
+            "/api/v1/item-promotions/media-assets?page=0&pageSize=500");
+
+        Assert.Equal(1, media!.Page);
+        Assert.Equal(24, media.PageSize);
+    }
+
+    // ===============================
+    // OPERATIONAL ALERTS
+    // ===============================
+
+    [SkippableFact]
+    public async Task TheAlerts_NameEveryKindOfProblem()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var expiring = await TestData.CreatePromotionAsync(
+            admin, TestData.Unique("Acabando"), dateStart: Iso(DateTime.UtcNow.AddDays(-1)),
+            dateEnd: Iso(DateTime.UtcNow.AddDays(3)));
+        var stale = await TestData.CreatePromotionAsync(admin, TestData.Unique("Vencida ativa"));
+        var inverted = await TestData.CreatePromotionAsync(admin, TestData.Unique("Preco invertido"));
+        var orphan = await TestData.CreatePromotionAsync(
+            admin, TestData.Unique("Sem arquivo"), image: TestData.UniquePng());
+
+        // States the API refuses to create, but an edit, an import or the passing
+        // of time can still produce - which is what the alerts exist for.
+        using (var scope = _fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            await db.ItemPromotions.Where(p => p.Id == stale.Id).ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.DateStart, DateTime.UtcNow.AddDays(-10))
+                .SetProperty(p => p.DateEnd, DateTime.UtcNow.AddDays(-1))
+                .SetProperty(p => p.Status, PromotionStatus.Active));
+
+            await db.ItemPromotions.Where(p => p.Id == inverted.Id).ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.Price, 50m)
+                .SetProperty(p => p.PriceBefore, 40m));
+
+            var assetId = await db.ItemPromotions.Where(p => p.Id == orphan.Id).Select(p => p.MediaAssetId).SingleAsync();
+            await db.MediaAssets.Where(a => a.Id == assetId).ExecuteUpdateAsync(s => s.SetProperty(a => a.IsMissing, true));
+        }
+
+        var alerts = await admin.GetFromJsonAsync<List<OperationalAlertDto>>("/api/v1/analytics/alerts");
+
+        Assert.Contains(alerts!, a => a.Kind == "expiring" && a.PromotionId == expiring.Id);
+        Assert.Contains(alerts!, a => a.Kind == "expired-still-active" && a.PromotionId == stale.Id);
+        Assert.Contains(alerts!, a => a.Kind == "price-not-a-discount" && a.PromotionId == inverted.Id);
+        Assert.Contains(alerts!, a => a.Kind == "missing-image");
+    }
+
+    // ===============================
+    // REFUSALS ELSEWHERE
+    // ===============================
+
+    [SkippableFact]
+    public async Task ABatchOfUnknownEvents_IsAcceptedAsNothing()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var client = _fixture.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/v1/analytics/events", new
+        {
+            events = new[] { new { eventType = "page_scroll", sessionKey = Guid.NewGuid().ToString("N") } },
+        });
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal(0, (await response.Content.ReadFromJsonAsync<Dictionary<string, int>>())!["accepted"]);
+    }
+
+    [SkippableFact]
+    public async Task BrokenJsonSentAsPlainText_IsABadRequest()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var client = _fixture.CreateClient();
+
+        using var body = new StringContent("{\"events\":[", Encoding.UTF8, "text/plain");
+        var response = await client.PostAsync("/api/v1/analytics/events", body);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task AnOrder_IsRefusedForAnUnknownFulfilmentOrPromotion()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var client = _fixture.CreateClient();
+
+        var badType = await client.PostAsJsonAsync("/api/v1/orders", new
+        {
+            fulfillmentType = "drone",
+            items = new[] { new { name = "x", unitPrice = 1m, quantity = 1 } },
+        });
+
+        var ghost = await client.PostAsJsonAsync("/api/v1/orders", new
+        {
+            fulfillmentType = "pickup",
+            items = new[] { new { promotionId = 987654, name = "x", unitPrice = 1m, quantity = 1 } },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, badType.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, ghost.StatusCode);
+
+        // An empty basket: the DTO's [MinLength] stops it first, the service too.
+        using var scope = _fixture.Services.CreateScope();
+        var orders = scope.ServiceProvider.GetRequiredService<IOrderService>();
+
+        var empty = await orders.CreateAsync(new CreateOrderDto { FulfillmentType = "pickup", Items = [] });
+        Assert.False(empty.Succeeded);
+    }
+
+    [SkippableFact]
+    public async Task Categories_RefuseADuplicateNameAndAMissingId()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var listed = await admin.GetFromJsonAsync<List<CategoryDto>>("/api/v1/categories");
+        Assert.NotEmpty(listed!);
+
+        // Category names are capped at 30 characters.
+        var created = await admin.PostAsJsonAsync("/api/v1/categories", new { name = $"Cat {Guid.NewGuid():N}"[..20] });
+        created.EnsureSuccessStatusCode();
+        var category = (await created.Content.ReadFromJsonAsync<CategoryDto>())!;
+
+        var clash = await admin.PutAsJsonAsync($"/api/v1/categories/{category.Id}", new { name = listed![0].Name });
+        Assert.Equal(HttpStatusCode.BadRequest, clash.StatusCode);
+
+        var gone = await admin.DeleteAsync("/api/v1/categories/987654");
+        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+    }
+}

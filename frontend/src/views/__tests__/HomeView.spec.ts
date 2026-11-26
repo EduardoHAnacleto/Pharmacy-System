@@ -17,13 +17,16 @@ vi.mock('@/services/itemPromotionService', () => ({
 // jsdom has no IntersectionObserver. The fake keeps the callback so a test can
 // play the part of the visitor scrolling to the bottom.
 let scrollToBottom: () => void = () => {}
+let deliverNothing: () => void = () => {}
+const unobserve = vi.fn()
 
 class FakeIntersectionObserver {
   constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) {
     scrollToBottom = () => callback([{ isIntersecting: true }])
+    deliverNothing = () => callback([])
   }
   observe() {}
-  unobserve() {}
+  unobserve = unobserve
   disconnect() {}
 }
 
@@ -222,5 +225,54 @@ describe('HomeView list states', () => {
     await flushPromises()
 
     expect(load).not.toHaveBeenCalled()
+  })
+})
+
+describe('HomeView count and scrolling', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    getActivePromotionsPaged.mockReset()
+    unobserve.mockReset()
+  })
+
+  function endingIn(days: number): string {
+    const end = new Date()
+    end.setDate(end.getDate() + days)
+    end.setHours(23, 0, 0, 0)
+    return end.toISOString()
+  }
+
+  it('says how many end this week, once the whole list is in', async () => {
+    getActivePromotionsPaged.mockResolvedValueOnce(
+      page(
+        [
+          { ...promotion(1), dateEnd: endingIn(2) },
+          { ...promotion(2), dateEnd: endingIn(3) },
+          promotion(3),
+        ],
+        false,
+      ),
+    )
+
+    const wrapper = mountHome()
+    await flushPromises()
+
+    expect(wrapper.find('.results-count').text()).toContain(
+      i18n.global.t('home.countEndingSoon', { count: 2 }),
+    )
+  })
+
+  it('ignores an observer callback that carries no entries, and stops watching on the way out', async () => {
+    getActivePromotionsPaged.mockResolvedValueOnce(page([promotion(1)], true))
+
+    const wrapper = mountHome()
+    await flushPromises()
+
+    deliverNothing()
+    await flushPromises()
+    expect(getActivePromotionsPaged).toHaveBeenCalledTimes(1)
+
+    wrapper.unmount()
+    expect(unobserve).toHaveBeenCalled()
   })
 })

@@ -16,7 +16,8 @@ export default defineConfigWithVueTs(
     files: ['**/*.{vue,ts,mts,tsx}'],
   },
 
-  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/coverage/**']),
+  // .wrangler holds the Pages emulator's generated bundles (cloud-local-up.ps1).
+  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/coverage/**', '**/.wrangler/**']),
 
   ...pluginVue.configs['flat/essential'],
   vueTsConfigs.recommended,

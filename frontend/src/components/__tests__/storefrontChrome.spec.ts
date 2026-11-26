@@ -1,0 +1,264 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import i18n from '@/i18n'
+import { useCartStore } from '@/stores/cart'
+import { useSettingsStore } from '@/stores/settings'
+
+const getHolidays = vi.fn()
+
+vi.mock('@/services/holidayService', () => ({
+  getHolidays: (...args: unknown[]) => getHolidays(...args),
+}))
+
+const { default: App } = await import('@/App.vue')
+const { default: HeroBanner } = await import('@/components/HeroBanner.vue')
+const { default: ContactView } = await import('@/views/ContactView.vue')
+const { default: PrivacyView } = await import('@/views/PrivacyView.vue')
+
+const Blank = defineComponent({ render: () => h('div', 'page') })
+
+function router() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: Blank },
+      { path: '/cart', component: Blank },
+      { path: '/contact', component: Blank },
+      { path: '/privacy', component: PrivacyView },
+      { path: '/login', component: Blank },
+    ],
+  })
+}
+
+async function mountWithRouter(component: unknown, path = '/') {
+  const r = router()
+  await r.push(path)
+  await r.isReady()
+
+  return mount(component as never, { global: { plugins: [i18n, r] } })
+}
+
+describe('storefront chrome', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    getHolidays.mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('frames every page: name and logo, cart count, contact, compliance, social, WhatsApp', async () => {
+    const settings = useSettingsStore()
+    Object.assign(settings.settings, {
+      storeName: 'Loja de Teste',
+      logoUrl: '/logo.jpg',
+      address: 'Rua das Flores, 120',
+      city: 'Bauru',
+      phone: '(14) 3333-0000',
+      businessNumber: '12.345.678/0001-90',
+      technicalManagerName: 'Ana Ribeiro',
+      technicalManagerLicense: 'CRF-SP 12345',
+      footerText: 'Atendimento farmacêutico',
+      instagramUrl: 'https://instagram.com/loja',
+      facebookUrl: 'https://facebook.com/loja',
+      whatsAppNumber: '5514999990000',
+    })
+
+    const cart = useCartStore()
+    cart.addItem({ id: 1, name: 'A', price: 1, imageUrl: '' })
+
+    const wrapper = await mountWithRouter(App)
+    const text = wrapper.text()
+
+    expect(wrapper.find('img.navbar-logo').attributes('src')).toBe('/logo.jpg')
+    expect(wrapper.find('.cart-count').attributes('aria-label')).toBe('1 item no carrinho')
+    expect(text).toContain('Rua das Flores, 120 · Bauru · (14) 3333-0000')
+    expect(text).toContain('12.345.678/0001-90')
+    expect(text).toContain('Ana Ribeiro')
+    expect(text).toContain('CRF-SP 12345')
+    expect(text).toContain('Atendimento farmacêutico')
+    expect(wrapper.find('a[aria-label="Instagram"]').exists()).toBe(true)
+    expect(wrapper.find('a[aria-label="Facebook"]').exists()).toBe(true)
+    expect(wrapper.find('a.whatsapp-float').attributes('href')).toMatch(
+      /^https:\/\/wa\.me\/5514999990000\?text=/,
+    )
+
+    cart.addItem({ id: 2, name: 'B', price: 1, imageUrl: '' })
+    await flushPromises()
+    expect(wrapper.find('.cart-count').attributes('aria-label')).toBe('2 itens no carrinho')
+  })
+
+  it('prints nothing for what a shop mid-setup has not filled in', async () => {
+    const settings = useSettingsStore()
+    Object.assign(settings.settings, {
+      logoUrl: null,
+      address: null,
+      city: null,
+      phone: null,
+      technicalManagerName: 'Ana Ribeiro',
+      technicalManagerLicense: null,
+      whatsAppNumber: '',
+    })
+
+    const wrapper = await mountWithRouter(App)
+
+    expect(wrapper.find('img.navbar-logo').exists()).toBe(false)
+    expect(wrapper.find('.cart-count').exists()).toBe(false)
+    expect(wrapper.find('a.whatsapp-float').exists()).toBe(false)
+    expect(wrapper.find('a[aria-label="Instagram"]').exists()).toBe(false)
+    // The manager without a licence number still reads as a sentence.
+    expect(wrapper.text()).toContain('Ana Ribeiro')
+  })
+
+  it('renders the privacy page', async () => {
+    const wrapper = await mountWithRouter(PrivacyView, '/privacy')
+
+    expect(wrapper.find('h2').text().length).toBeGreaterThan(0)
+  })
+})
+
+describe('HeroBanner promises', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  function heroWith(
+    overrides: Record<string, unknown>,
+    state: { loaded?: boolean; error?: string | null } = {},
+  ) {
+    const settings = useSettingsStore()
+    Object.assign(settings.settings, overrides)
+    settings.loaded = state.loaded ?? true
+    settings.error = state.error ?? null
+
+    return mount(HeroBanner, { global: { plugins: [i18n] } })
+  }
+
+  const promises = (wrapper: ReturnType<typeof heroWith>) =>
+    wrapper.findAll('.hero-promises li').map((li) => li.text())
+
+  it('promises nothing until the real settings have arrived', () => {
+    // The defaults say "free delivery" for a shop that may charge.
+    expect(promises(heroWith({ pickupEnabled: true }, { loaded: false }))).toEqual([])
+    expect(promises(heroWith({ pickupEnabled: true }, { error: 'offline' }))).toEqual([])
+  })
+
+  it('names one city, counts several, and says when delivery is free', () => {
+    expect(
+      promises(
+        heroWith({
+          pickupEnabled: true,
+          deliveryEnabled: true,
+          deliveryCities: ['Bauru'],
+          city: null,
+          deliveryFee: 8,
+          minDeliveryTotal: 30,
+        }),
+      ),
+    ).toEqual(['Retirada no local', 'Entrega em Bauru', expect.stringContaining('Pedido mínimo')])
+
+    expect(
+      promises(
+        heroWith({
+          pickupEnabled: false,
+          deliveryEnabled: true,
+          deliveryCities: ['Bauru', 'Agudos'],
+          deliveryFee: 0,
+        }),
+      ),
+    ).toEqual(['Entrega em 2 cidades', 'Entrega grátis'])
+
+    expect(
+      promises(
+        heroWith({
+          pickupEnabled: false,
+          deliveryEnabled: true,
+          deliveryCities: [],
+          city: null,
+          deliveryFee: 5,
+          minDeliveryTotal: 0,
+        }),
+      ),
+    ).toEqual(['Entrega em casa'])
+  })
+
+  it("uses the shop's own tagline when it has one", () => {
+    expect(heroWith({ tagline: 'Desde 1990' }).find('.hero-sub').text()).toBe('Desde 1990')
+  })
+})
+
+describe('ContactInfo', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    getHolidays.mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function shop(overrides: Record<string, unknown> = {}) {
+    const settings = useSettingsStore()
+    Object.assign(settings.settings, {
+      phone: '+55 (14) 3333-0000',
+      whatsAppNumber: '5514999990000',
+      email: 'contato@loja.com',
+      address: 'Rua das Flores, 120',
+      city: 'Bauru',
+      mapQuery: null,
+      countryCode: 'BR',
+      timeZone: 'America/Sao_Paulo',
+      openingHours: { '5': [{ open: '08:00', close: '18:00' }] },
+      ...overrides,
+    })
+  }
+
+  it('lists every way to reach the shop, and closes on a public holiday', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-11-20T15:00:00Z')) // a Friday, 12:00 in Bauru
+    getHolidays.mockResolvedValue([
+      { date: '2026-11-20', localName: 'Consciência Negra', name: 'Black Awareness Day' },
+    ])
+    shop()
+
+    const wrapper = mount(ContactView, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    expect(getHolidays).toHaveBeenCalledWith(2026, 'BR')
+    expect(wrapper.find('a[href^="tel:"]').attributes('href')).toBe('tel:+5514' + '33330000')
+    expect(wrapper.find('a[href^="mailto:"]').attributes('href')).toBe('mailto:contato@loja.com')
+    expect(wrapper.find('iframe').attributes('src')).toContain(
+      encodeURIComponent('Rua das Flores, 120, Bauru'),
+    )
+    expect(wrapper.text()).toContain('Consciência Negra')
+    expect(wrapper.find('.badge').classes()).toContain('bg-danger')
+
+    // The minute ticker stops with the page.
+    wrapper.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('stays useful when the holiday calendar is down, or the time zone is nonsense', async () => {
+    getHolidays.mockRejectedValue(new Error('third party down'))
+    shop({
+      timeZone: 'Not/AZone',
+      openingHours: {},
+      phone: null,
+      whatsAppNumber: '',
+      email: null,
+      address: null,
+      city: null,
+    })
+
+    const wrapper = mount(ContactView, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Fechado')
+    wrapper.unmount()
+  })
+})

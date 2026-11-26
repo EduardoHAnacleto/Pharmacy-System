@@ -75,6 +75,46 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         _ = Services;
     }
 
+    /// <summary>
+    /// A new database in the same MySQL container, migrated and empty.
+    /// </summary>
+    /// <remarks>
+    /// For the paths that only run against empty tables - the seeder, the
+    /// settings service with no row - which the shared database, seeded by the
+    /// first host, can never reach again. Created as root: Testcontainers gives
+    /// root the same password as the application user.
+    /// </remarks>
+    public async Task<string> CreateFreshDatabaseAsync()
+    {
+        var name = $"fresh_{Guid.NewGuid():N}"[..20];
+
+        var root = new MySqlConnector.MySqlConnectionStringBuilder(_mysql!.GetConnectionString())
+        {
+            UserID = "root",
+            Database = string.Empty,
+        };
+
+        await using (var connection = new MySqlConnector.MySqlConnection(root.ConnectionString))
+        {
+            await connection.OpenAsync();
+
+            await using var create = connection.CreateCommand();
+            create.CommandText = $"CREATE DATABASE `{name}`";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        root.Database = name;
+
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySql(root.ConnectionString, ServerVersion.Parse("8.0"))
+            .Options;
+
+        await using var context = new AppDbContext(options);
+        await context.Database.MigrateAsync();
+
+        return root.ConnectionString;
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Only reached once the containers are up: every test guards on

@@ -38,8 +38,23 @@ public sealed class S3PromotionImageStorageTests : IAsyncLifetime
             return;
         }
 
+        // The container reports started once the port is open, a moment before
+        // MinIO accepts requests: the first call can come back 503 "server not
+        // initialized". That made this fixture fail one run in a few.
         using var admin = Client();
-        await admin.PutBucketAsync(Bucket);
+
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await admin.PutBucketAsync(Bucket);
+                return;
+            }
+            catch (AmazonServiceException) when (attempt < 40)
+            {
+                await Task.Delay(250);
+            }
+        }
     }
 
     public async Task DisposeAsync()
