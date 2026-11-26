@@ -125,8 +125,12 @@ const categories = ref<Category[]>([])
 
 const search = ref('')
 const categoryId = ref<number | null>(null)
-const minPrice = ref('')
-const maxPrice = ref('')
+// String or number, because Vue makes it so: v-model on <input type="number">
+// casts what the visitor types to a number, and leaves '' when the box is
+// emptied. Typed as string alone, toNumber() below called .trim() on a number
+// and threw inside the debounce timer - the price filter never applied.
+const minPrice = ref<string | number>('')
+const maxPrice = ref<string | number>('')
 const sort = ref<(typeof SORT_OPTIONS)[number]>('endingSoon')
 
 const moreEl = ref<HTMLDetailsElement | null>(null)
@@ -249,7 +253,9 @@ function clearFilter() {
 }
 
 /** An empty or unparseable box means "no bound", not zero. */
-function toNumber(value: string): number | null {
+function toNumber(value: string | number): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+
   if (value.trim() === '') return null
 
   const parsed = Number(value)
