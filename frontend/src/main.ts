@@ -5,7 +5,7 @@ import { createApp } from 'vue'
 import { useCartStore } from '@/stores/cart'
 import { useSettingsStore } from '@/stores/settings'
 import { installUnloadFlush } from '@/services/analytics'
-import i18n, { setLocale } from '@/i18n'
+import i18n from '@/i18n'
 import App from './App.vue'
 import router from './router'
 
@@ -30,8 +30,9 @@ installUnloadFlush()
 // opening hours. Started before mount but deliberately not awaited — blocking the
 // first paint on a network round trip would show a blank page whenever the API is
 // slow, whereas reactivity fills the real values in as soon as they land.
+// load() also switches to the shop's language once the settings arrive.
 const settings = useSettingsStore()
 
-void settings.load().then(() => setLocale(settings.settings.locale))
+void settings.load()
 
 app.mount('#app')

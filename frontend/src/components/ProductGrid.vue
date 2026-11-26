@@ -102,11 +102,13 @@
             </div>
           </div>
         </div>
-
-        <!-- EMPTY LIST -->
-        <div v-if="products.length === 0" class="text-center text-muted py-5">
-          {{ t('product.empty') }}
-        </div>
+        <!--
+          No empty-list message here. HomeView mounts this grid only when it has
+          products, so the one that used to sit here could never render — and
+          its existence made the empty case look handled when it was not: a shop
+          with no live offers showed a blank band between filters and footer.
+          HomeView owns every list state now (see listState there).
+        -->
       </div>
     </div>
   </section>

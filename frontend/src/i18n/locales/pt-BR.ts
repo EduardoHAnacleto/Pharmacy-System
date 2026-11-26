@@ -46,10 +46,20 @@ export default {
     count: '{count} promoções',
     countEndingSoonOne: '1 termina esta semana',
     countEndingSoon: '{count} terminam esta semana',
+
+    // Estados da lista quando não há grade para mostrar. "Vazia" e "falhou"
+    // precisam de textos diferentes: para o cliente, "a loja está sem ofertas"
+    // e "o servidor não respondeu" pedem atitudes diferentes — esperar ou
+    // tentar de novo. A falha nunca mostra a mensagem técnica do erro.
+    emptyTitle: 'Nenhuma promoção no ar agora',
+    emptyHint: 'Novas ofertas aparecem aqui assim que forem publicadas.',
+    errorTitle: 'Não foi possível carregar as promoções',
+    errorHint: 'Verifique sua conexão e tente de novo.',
+    loadMoreFailed: 'Não foi possível carregar mais promoções.',
+    retry: 'Tentar de novo',
   },
 
   product: {
-    empty: 'Nenhum produto disponível',
     add: 'Adicionar',
     imageAlt: 'Imagem de {name}',
 

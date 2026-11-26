@@ -139,15 +139,35 @@ const isFiltered = computed(
     sort.value !== 'endingSoon',
 )
 
-onMounted(async () => {
+/** Whether the last attempt to fetch the categories failed. */
+let categoriesFailed = false
+
+async function loadCategories() {
   try {
     categories.value = await getCategories()
+    categoriesFailed = false
   } catch {
     // Without categories the chip row is simply not rendered, which leaves
     // search and the disclosure working.
-    categories.value = []
+    categoriesFailed = true
   }
-})
+}
+
+onMounted(loadCategories)
+
+/**
+ * Fetches the categories again, but only if the last attempt failed.
+ *
+ * Called by the storefront's "try again". The outage that fails the grid at
+ * page load fails this request too — they leave in the same instant — and
+ * nothing else would ever ask again: the offers came back under a filter row
+ * with no category chips until the visitor reloaded the whole page.
+ */
+async function retryCategories() {
+  if (categoriesFailed) await loadCategories()
+}
+
+defineExpose({ retryCategories })
 
 /**
  * Everything applies on its own; there is no Apply button any more.

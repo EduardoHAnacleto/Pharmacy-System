@@ -46,10 +46,20 @@ export default {
     count: '{count} offers',
     countEndingSoonOne: '1 ends this week',
     countEndingSoon: '{count} end this week',
+
+    // List states, for when there is no grid to show. "Empty" and "failed"
+    // need different words: to a customer, "the shop has no offers" and "the
+    // server did not answer" call for different things - wait, or try again.
+    // A failure never shows the error's technical message.
+    emptyTitle: 'No offers running right now',
+    emptyHint: 'New offers appear here as soon as they are published.',
+    errorTitle: 'We couldn’t load the offers',
+    errorHint: 'Check your connection and try again.',
+    loadMoreFailed: 'We couldn’t load more offers.',
+    retry: 'Try again',
   },
 
   product: {
-    empty: 'No products available',
     add: 'Add',
     imageAlt: 'Photo of {name}',
 

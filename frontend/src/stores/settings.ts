@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { setLocale } from '@/i18n'
 import { getStoreSettings, updateStoreSettings } from '@/services/storeSettingsService'
 import {
   DEFAULT_SETTINGS,
@@ -93,17 +94,30 @@ export const useSettingsStore = defineStore('settings', {
 
   actions: {
     /**
-     * Loads the settings and applies the branding.
+     * Loads the settings and applies the branding and the shop's language.
      *
      * Never rejects: a storefront that renders with default colours beats one that
      * fails to mount because a configuration request timed out.
+     *
+     * Safe to call again after a failure — the storefront's retry does — and a
+     * failed attempt keeps whatever the last good one loaded.
      */
     async load() {
       this.loading = true
-      this.error = null
 
       try {
         this.settings = await getStoreSettings()
+
+        // Cleared on success only, never up front. `loaded` is already true
+        // from the first attempt, so clearing the error at the start of a retry
+        // opens a window - loaded, no error, settings still the defaults - in
+        // which HeroBanner reads DEFAULT_SETTINGS as the shop's own and
+        // promises free delivery until the response lands.
+        this.error = null
+
+        // Here rather than in main.ts, so a retry that succeeds switches the
+        // language too, not only the first load.
+        setLocale(this.settings.locale)
       } catch {
         this.error = 'Não foi possível carregar as configurações da loja.'
       } finally {

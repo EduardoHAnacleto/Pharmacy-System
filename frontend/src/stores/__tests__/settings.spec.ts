@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import i18n, { DEFAULT_LOCALE, setLocale } from '@/i18n'
 import { useSettingsStore } from '@/stores/settings'
 import * as service from '@/services/storeSettingsService'
 import { DEFAULT_SETTINGS, type StoreSettings } from '@/types/storeSettings'
@@ -26,6 +27,48 @@ describe('settings store', () => {
       expect(settings.error).not.toBeNull()
       expect(settings.loaded).toBe(true)
       expect(settings.settings.storeName).toBe(DEFAULT_SETTINGS.storeName)
+    })
+
+    it('keeps the error until a retry has actually succeeded', async () => {
+      // HeroBanner hides its delivery promises while `error` is set. A retry
+      // that cleared it up front, with `loaded` already true and the settings
+      // still the defaults, let the banner print "free delivery" for a shop
+      // that charges, for as long as the request took.
+      let release: (value: StoreSettings) => void = () => {}
+
+      vi.spyOn(service, 'getStoreSettings')
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockReturnValueOnce(
+          new Promise<StoreSettings>((resolve) => {
+            release = resolve
+          }),
+        )
+
+      const settings = useSettingsStore()
+      await settings.load()
+
+      const retry = settings.load()
+      expect(settings.error).not.toBeNull()
+
+      release(shop({ storeName: 'Loja de Teste' }))
+      await retry
+
+      expect(settings.error).toBeNull()
+      expect(settings.settings.storeName).toBe('Loja de Teste')
+    })
+
+    it("switches the storefront to the shop's language", async () => {
+      // On the first load and on a retry alike — main.ts used to apply it once,
+      // so a shop recovered by "try again" stayed in the fallback language.
+      vi.spyOn(service, 'getStoreSettings').mockResolvedValue(shop({ locale: 'en-NZ' }))
+
+      const settings = useSettingsStore()
+      await settings.load()
+
+      expect(i18n.global.locale.value).toBe('en-NZ')
+      expect(document.documentElement.lang).toBe('en-NZ')
+
+      setLocale(DEFAULT_LOCALE)
     })
 
     it('publishes the shop colours as CSS custom properties', async () => {
