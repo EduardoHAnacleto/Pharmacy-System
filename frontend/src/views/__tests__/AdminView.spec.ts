@@ -116,9 +116,12 @@ async function chooseImage() {
   await input.trigger('change')
 
   // The preview comes from a FileReader, which finishes when it finishes: a
-  // fixed wait passed alone and failed under the load of the full suite.
+  // fixed wait passed alone and failed under the load of the full suite. While
+  // editing, an <img> is already there with the current image, so what is
+  // awaited is the new file's data URL, not the element.
   await vi.waitFor(() => {
-    if (!wrapper.find('img.img-thumbnail').exists()) throw new Error('preview not rendered yet')
+    const src = wrapper.find('img.img-thumbnail').attributes('src')
+    if (!src?.startsWith('data:')) throw new Error('preview not rendered yet')
   })
 }
 
@@ -136,6 +139,7 @@ describe('AdminView', () => {
   afterEach(() => {
     wrapper?.unmount()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   // ===============================
@@ -248,11 +252,14 @@ describe('AdminView', () => {
       s.promotions = [promotion(5, { status: 'Draft', imageMissing: true })]
     })
     const update = vi.spyOn(store, 'updatePromotion').mockResolvedValue(true)
+    const replace = vi.spyOn(store, 'replaceImage')
 
     await button(copy('admin.edit')).trigger('click')
 
     expect(wrapper.find('h5').text()).toBe(copy('admin.editPromotion', { id: 5 }))
-    expect(wrapper.find('#promotion-image').exists()).toBe(false)
+    // Offered, not demanded: the picker hides behind a button.
+    expect(wrapper.find('#promotion-image').classes()).toContain('d-none')
+    expect(button(copy('admin.replaceImage')).exists()).toBe(true)
     expect((wrapper.find('#promotion-publish').element as HTMLInputElement).checked).toBe(false)
 
     await fillForm({ price: '8.5' })
@@ -260,7 +267,158 @@ describe('AdminView', () => {
     await flushPromises()
 
     expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ price: 8.5, publish: false }))
+    expect(replace).not.toHaveBeenCalled()
     expect(wrapper.find('h5').text()).toBe(copy('admin.newPromotion'))
+  })
+
+  // ===============================
+  // REPLACE IMAGE
+  // ===============================
+
+  it('opens the picker from the button, and sends the new image before the fields', async () => {
+    const store = await mountAdmin((s) => {
+      s.promotions = [promotion(5)]
+    })
+    const replace = vi.spyOn(store, 'replaceImage').mockResolvedValue(true)
+    const update = vi.spyOn(store, 'updatePromotion').mockResolvedValue(true)
+
+    await button(copy('admin.edit')).trigger('click')
+
+    const picker = wrapper.find('#promotion-image').element as HTMLInputElement
+    const click = vi.spyOn(picker, 'click').mockImplementation(() => {})
+    await button(copy('admin.replaceImage')).trigger('click')
+    expect(click).toHaveBeenCalled()
+
+    await chooseImage()
+    expect(wrapper.find('img.img-thumbnail').attributes('src')).toMatch(/^data:image\/png/)
+    expect(wrapper.text()).toContain(copy('admin.replaceImagePending'))
+
+    await fillForm({ price: '8.5' })
+    await button(copy('admin.savePromotion')).trigger('click')
+    await flushPromises()
+
+    expect(replace).toHaveBeenCalledWith(5, expect.any(File))
+    expect(update).toHaveBeenCalledWith(5, expect.objectContaining({ price: 8.5 }))
+    // If the image were refused after the fields went through, the admin would
+    // be left with a half-saved edit and no way to tell which half.
+    expect(replace.mock.invocationCallOrder[0]!).toBeLessThan(update.mock.invocationCallOrder[0]!)
+    expect(wrapper.find('h5').text()).toBe(copy('admin.newPromotion'))
+  })
+
+  it('goes back to the current image on "keep", and then sends none', async () => {
+    const store = await mountAdmin((s) => {
+      s.promotions = [promotion(5)]
+    })
+    const replace = vi.spyOn(store, 'replaceImage')
+    vi.spyOn(store, 'updatePromotion').mockResolvedValue(true)
+
+    await button(copy('admin.edit')).trigger('click')
+    await chooseImage()
+    await button(copy('admin.keepCurrentImage')).trigger('click')
+
+    expect(wrapper.find('img.img-thumbnail').attributes('src')).toBe('/images/promotions/5.png')
+    expect(wrapper.text()).not.toContain(copy('admin.replaceImagePending'))
+
+    await button(copy('admin.savePromotion')).trigger('click')
+    await flushPromises()
+
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('changes nothing when the new image is refused', async () => {
+    const store = await mountAdmin((s) => {
+      s.promotions = [promotion(5)]
+    })
+    vi.spyOn(store, 'replaceImage').mockImplementation(async () => {
+      store.error = 'Formato de imagem inválido. Envie JPEG, PNG ou WebP.'
+      return false
+    })
+    const update = vi.spyOn(store, 'updatePromotion')
+
+    await button(copy('admin.edit')).trigger('click')
+    await chooseImage()
+    await button(copy('admin.savePromotion')).trigger('click')
+    await flushPromises()
+
+    expect(update).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Formato de imagem inválido')
+    expect(wrapper.find('h5').text()).toBe(copy('admin.editPromotion', { id: 5 }))
+  })
+
+  it('does not upload the image twice when only the fields failed', async () => {
+    const store = await mountAdmin((s) => {
+      s.promotions = [promotion(5)]
+    })
+    const replace = vi.spyOn(store, 'replaceImage').mockResolvedValue(true)
+    const update = vi
+      .spyOn(store, 'updatePromotion')
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true)
+
+    await button(copy('admin.edit')).trigger('click')
+    await chooseImage()
+
+    await button(copy('admin.savePromotion')).trigger('click')
+    await flushPromises()
+    // Still editing, and the new image already counts as the current one.
+    expect(wrapper.find('h5').text()).toBe(copy('admin.editPromotion', { id: 5 }))
+    expect(wrapper.text()).not.toContain(copy('admin.replaceImagePending'))
+
+    await button(copy('admin.savePromotion')).trigger('click')
+    await flushPromises()
+
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledTimes(2)
+  })
+
+  it('says a lost image can be restored from the edit itself', async () => {
+    await mountAdmin((s) => {
+      s.promotions = [promotion(5, { imageMissing: true })]
+    })
+
+    await button(copy('admin.edit')).trigger('click')
+
+    expect(wrapper.text()).toContain(copy('admin.imageMissingHint'))
+    expect(wrapper.find('img.img-thumbnail').exists()).toBe(false)
+
+    await chooseImage()
+    expect(wrapper.text()).not.toContain(copy('admin.imageMissingHint'))
+  })
+
+  it('ignores a file that finished reading after it was dropped', async () => {
+    // FileReader answers when it answers; "keep" may come first.
+    await mountAdmin((s) => {
+      s.promotions = [promotion(5)]
+    })
+    await button(copy('admin.edit')).trigger('click')
+
+    const readers: FileReader[] = []
+    const Original = window.FileReader
+    vi.stubGlobal(
+      'FileReader',
+      class extends Original {
+        constructor() {
+          super()
+          readers.push(this)
+        }
+        readAsDataURL() {}
+      },
+    )
+
+    const input = wrapper.find('#promotion-image')
+    Object.defineProperty(input.element, 'files', {
+      value: [new File(['png'], 'late.png', { type: 'image/png' })],
+      configurable: true,
+    })
+    await input.trigger('change')
+    await button(copy('admin.keepCurrentImage')).trigger('click')
+
+    // The read completes only now.
+    Object.defineProperty(readers[0]!, 'result', { value: 'data:image/png;base64,TEFURQ==' })
+    readers[0]!.onload?.(new ProgressEvent('load') as ProgressEvent<FileReader>)
+    await flushPromises()
+
+    expect(wrapper.find('img.img-thumbnail').attributes('src')).toBe('/images/promotions/5.png')
   })
 
   it('refuses a new promotion with no price, or with no image', async () => {

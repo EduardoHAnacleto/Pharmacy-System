@@ -410,6 +410,98 @@ public class PromotionLifecycleTests
         Assert.False(restored!.ImageMissing);
     }
 
+    // ===============================
+    // REPLACE IMAGE
+    // ===============================
+
+    private static MultipartFormDataContent ImageForm(byte[] bytes)
+    {
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+
+        return new MultipartFormDataContent { { file, "Image", "nova.png" } };
+    }
+
+    [SkippableFact]
+    public async Task ReplacingTheImage_MovesOnlyThatPromotion_AndKeepsItsFields()
+    {
+        // A duplicate shares the original's asset. Changing the artwork of one
+        // must not rewrite what the other displayed.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var original = await TestData.CreatePromotionAsync(admin, TestData.Unique("Arte antiga"), image: TestData.UniquePng());
+        var duplicated = await admin.PostAsJsonAsync(
+            $"/api/v1/item-promotions/{original.Id}/duplicate",
+            new { dateStart = DateTime.UtcNow, dateEnd = DateTime.UtcNow.AddDays(7) });
+        var copy = (await duplicated.Content.ReadFromJsonAsync<ItemPromotionResponseDto>())!;
+        Assert.Equal(original.ImageUrl, copy.ImageUrl);
+
+        var response = await admin.PutAsync($"/api/v1/item-promotions/{original.Id}/image", ImageForm(TestData.UniquePng()));
+        var replaced = (await response.Content.ReadFromJsonAsync<ItemPromotionResponseDto>())!;
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotEqual(original.ImageUrl, replaced.ImageUrl);
+        Assert.Equal((original.Name, original.Price, original.Status), (replaced.Name, replaced.Price, replaced.Status));
+
+        // Past the read cache: what the storefront and the admin are now served.
+        var served = await admin.GetFromJsonAsync<ItemPromotionResponseDto>($"/api/v1/item-promotions/{original.Id}");
+        var untouched = await admin.GetFromJsonAsync<ItemPromotionResponseDto>($"/api/v1/item-promotions/{copy.Id}");
+        Assert.Equal(replaced.ImageUrl, served!.ImageUrl);
+        Assert.Equal(original.ImageUrl, untouched!.ImageUrl);
+
+        using var scope = _fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IPromotionImageStorage>();
+
+        var row = await db.ItemPromotions.Include(p => p.MediaAsset).SingleAsync(p => p.Id == original.Id);
+        Assert.Equal(row.MediaAsset!.FilePath, row.ImagePath);
+        Assert.True(await storage.ExistsAsync(row.ImagePath));
+
+        var audit = await db.AuditLog
+            .Where(e => e.Action == "replace-image" && e.EntityId == original.Id)
+            .SingleAsync();
+        Assert.Equal(ApiFixture.AdminUsername, audit.UserName);
+        Assert.Contains($"\"to\":{row.MediaAssetId}", audit.Changes);
+    }
+
+    [SkippableFact]
+    public async Task ReplacingTheImage_RefusesAnArchivedPromotion_ANonImage_AndAnUnknownId()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var archived = await TestData.CreatePromotionAsync(admin, TestData.Unique("Arquivada, arte fixa"));
+        (await admin.PatchAsync($"/api/v1/item-promotions/{archived.Id}/archive", null)).EnsureSuccessStatusCode();
+        var live = await TestData.CreatePromotionAsync(admin, TestData.Unique("Arte recusada"));
+
+        var onArchived = await admin.PutAsync($"/api/v1/item-promotions/{archived.Id}/image", ImageForm(TestData.UniquePng()));
+        var notAnImage = await admin.PutAsync(
+            $"/api/v1/item-promotions/{live.Id}/image",
+            ImageForm(Encoding.ASCII.GetBytes("MZ this is an executable, not a picture")));
+        var unknown = await admin.PutAsync("/api/v1/item-promotions/987654/image", ImageForm(TestData.UniquePng()));
+
+        Assert.Equal(HttpStatusCode.BadRequest, onArchived.StatusCode);
+        Assert.Contains("arquivada", await onArchived.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, notAnImage.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+
+        // The refused upload left the promotion as it was.
+        var kept = await admin.GetFromJsonAsync<ItemPromotionResponseDto>($"/api/v1/item-promotions/{live.Id}");
+        Assert.Equal(live.ImageUrl, kept!.ImageUrl);
+    }
+
+    [SkippableFact]
+    public async Task ReplacingTheImage_IsForAdminsOnly()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var anonymous = _fixture.CreateClient();
+
+        var response = await anonymous.PutAsync("/api/v1/item-promotions/1/image", ImageForm(TestData.UniquePng()));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     [SkippableFact]
     public async Task UploadingTheSameArtworkAgain_RestoresAFileLostFromStorage()
     {

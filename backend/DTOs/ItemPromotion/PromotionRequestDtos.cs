@@ -66,11 +66,18 @@ namespace Storefront.Api.DTOs.ItemPromotion
     }
 
     /// <summary>
-    /// Update carries no image: replacing artwork means uploading a new promotion
-    /// or reactivating from the media library, which keeps assets reusable.
+    /// Update carries no image: the fields travel as JSON, and the artwork is
+    /// replaced through <c>PUT /item-promotions/{id}/image</c>.
     /// </summary>
     public class ItemPromotionUpdateRequestDto : PromotionWriteRequestDto
     {
+    }
+
+    /// <summary>The new artwork for an existing promotion.</summary>
+    public class PromotionImageRequestDto
+    {
+        [Required]
+        public IFormFile Image { get; set; } = null!;
     }
 
     /// <summary>

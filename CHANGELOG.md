@@ -35,6 +35,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   o selo. Um bucket que para de responder no meio da checagem não muda nada, e
   uma imagem restaurada por reenvio durante a checagem não é marcada.
   `Media:AuditIntervalHours` muda o intervalo; zero desliga.
+- **Trocar imagem na edição da promoção** (`PUT /api/v1/item-promotions/{id}/image`).
+  Antes, mudar a arte exigia criar outra promoção. A troca é aplicada no
+  Salvar e descartada no Cancelar, como os outros campos; só a promoção
+  editada muda, e as que compartilhavam a imagem antiga ficam com ela. Uma
+  promoção com a imagem perdida mostra, na edição, como restaurá-la, e o aviso
+  de "imagens ausentes" deixou de mandar reativar com uma imagem nova (a
+  reativação nunca aceitou imagem).
 
 ### Corrigido
 

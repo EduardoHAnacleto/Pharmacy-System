@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -30,6 +31,10 @@ namespace Storefront.Api.Services
 
         Task<PromotionResult> UpdateAsync(
             int id, ItemPromotionUpdateRequestDto dto, int userId, CancellationToken ct = default);
+
+        /// <summary>Points one promotion at new artwork, leaving every other field alone.</summary>
+        Task<PromotionResult> ReplaceImageAsync(
+            int id, IFormFile image, int userId, string userName, CancellationToken ct = default);
 
         /// <summary>Retires a promotion, keeping the row and its image.</summary>
         Task<PromotionResult> ArchiveAsync(int id, int userId, CancellationToken ct = default);
@@ -68,6 +73,12 @@ namespace Storefront.Api.Services
         // ImageMissing it has just changed.
         internal const string PromotionScope = "item-promotions";
         private const string CategoryScope = "categories";
+
+        private const string ArchivedIsReadOnly =
+            "Promoção arquivada não pode ser editada. Reative-a primeiro.";
+
+        private const string InvalidImageFormat =
+            "Formato de imagem inválido. Envie JPEG, PNG ou WebP.";
 
         private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
 
@@ -118,7 +129,7 @@ namespace Storefront.Api.Services
 
             var asset = await _media.StoreAsync(dto.Image, userId, ct);
             if (asset == null)
-                return PromotionResult.Rejected("Formato de imagem inválido. Envie JPEG, PNG ou WebP.");
+                return PromotionResult.Rejected(InvalidImageFormat);
 
             var status = DeriveStatus(dto.Publish, dto.DateStart, dto.DateEnd, DateTime.UtcNow);
 
@@ -166,8 +177,7 @@ namespace Storefront.Api.Services
                 return PromotionResult.Missing();
 
             if (promotion.Status == PromotionStatus.Archived)
-                return PromotionResult.Rejected(
-                    "Promoção arquivada não pode ser editada. Reative-a primeiro.");
+                return PromotionResult.Rejected(ArchivedIsReadOnly);
 
             var rejection = ValidateWindowAndPrices(dto.Price, dto.PriceBefore, dto.DateStart, dto.DateEnd);
             if (rejection != null)
@@ -195,6 +205,53 @@ namespace Storefront.Api.Services
                 await RecordTransitionAsync(promotion, previousStatus, promotion.Status, userId, "edited", ct);
 
             await _audit.RecordAsync(userId, null, "update", nameof(ItemPromotion), id, null, ct);
+            await InvalidateCacheAsync();
+
+            return new PromotionResult(true, promotion.ToDto(_imageBaseUrl));
+        }
+
+        // ===============================
+        // REPLACE IMAGE
+        // ===============================
+
+        /// <remarks>
+        /// Only this promotion moves to the new artwork. Others sharing the old
+        /// asset - earlier runs of the same campaign, its duplicates - keep theirs,
+        /// so each one's history still shows what it actually displayed. The old
+        /// asset stays in the media library for the same reason.
+        /// <para>
+        /// The upload goes through <see cref="IMediaAssetService.StoreAsync"/>, so
+        /// sending the same bytes as an asset whose file was lost restores that
+        /// file for every promotion that shares it, this one included.
+        /// </para>
+        /// </remarks>
+        public async Task<PromotionResult> ReplaceImageAsync(
+            int id, IFormFile image, int userId, string userName, CancellationToken ct = default)
+        {
+            var promotion = await _context.ItemPromotions.FindAsync([id], ct);
+
+            if (promotion == null)
+                return PromotionResult.Missing();
+
+            if (promotion.Status == PromotionStatus.Archived)
+                return PromotionResult.Rejected(ArchivedIsReadOnly);
+
+            var asset = await _media.StoreAsync(image, userId, ct);
+            if (asset == null)
+                return PromotionResult.Rejected(InvalidImageFormat);
+
+            var previousAssetId = promotion.MediaAssetId;
+
+            promotion.MediaAssetId = asset.Id;
+            promotion.ImagePath = asset.FilePath;
+            promotion.UpdatedAt = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(ct);
+
+            await _audit.RecordAsync(
+                userId, userName, "replace-image", nameof(ItemPromotion), id,
+                $"{{\"mediaAssetId\":{{\"from\":{previousAssetId?.ToString(CultureInfo.InvariantCulture) ?? "null"},\"to\":{asset.Id}}}}}",
+                ct);
             await InvalidateCacheAsync();
 
             return new PromotionResult(true, promotion.ToDto(_imageBaseUrl));

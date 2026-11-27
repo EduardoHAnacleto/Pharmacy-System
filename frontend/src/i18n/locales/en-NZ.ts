@@ -268,6 +268,12 @@ export default {
     dateStart: 'Starts',
     dateEnd: 'Ends',
     image: 'Image',
+    replaceImage: 'Change image',
+    keepCurrentImage: 'Keep the current one',
+    replaceImageHelp: 'Optional. Only this offer moves to the new image.',
+    replaceImagePending: 'The new image is saved together with your changes.',
+    imageMissingHint:
+      "This offer's image is gone from storage. Upload the file again to restore it.",
     publish: 'Published',
     requiresPrescription: 'Prescription required',
     savePromotion: 'Save offer',
@@ -290,7 +296,7 @@ export default {
     noImage: 'no image',
     reactivatedFrom: 'reactivated from #{id}',
     missingImages:
-      '{count} offer(s) point at an image that is no longer on disk. Reactivate them with a new image to fix it.',
+      '{count} offer(s) point at an image that is no longer in storage. Edit each one and use "Change image" to fix it.',
     archivedTitle: 'Archived',
     refresh: 'Refresh',
     archivedIntro:

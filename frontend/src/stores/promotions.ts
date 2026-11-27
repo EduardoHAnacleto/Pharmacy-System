@@ -186,6 +186,37 @@ export const usePromotionsStore = defineStore('promotions', {
 
     /**
      * ==========================
+     * REPLACE IMAGE (multipart/form-data)
+     * ==========================
+     * Its own request rather than a field of the update: the fields travel as
+     * JSON, and an edit that changes only the price should not re-upload a file.
+     * Only this promotion moves to the new artwork; others sharing the old one
+     * keep it.
+     */
+    async replaceImage(id: number, image: File) {
+      this.error = null
+
+      const formData = new FormData()
+      formData.append('image', image)
+
+      try {
+        const { data } = await api.put<ItemPromotion>(`/item-promotions/${id}/image`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          timeout: UPLOAD_TIMEOUT_MS,
+        })
+
+        const index = this.promotions.findIndex((p) => p.id === id)
+        if (index >= 0) this.promotions[index] = data
+
+        return true
+      } catch (err: unknown) {
+        this.error = describeError(err, 'Erro ao trocar a imagem')
+        return false
+      }
+    },
+
+    /**
+     * ==========================
      * ARCHIVE
      * ==========================
      * Retires a promotion without destroying it. The old Remove deleted the row

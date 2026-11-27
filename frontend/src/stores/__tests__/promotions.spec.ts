@@ -153,6 +153,38 @@ describe('promotions store (admin)', () => {
     expect(store.promotions.map((p) => p.id)).toEqual([4, 3, 1])
   })
 
+  it('replaces an image as multipart with the upload timeout, swapping the row in place', async () => {
+    const store = usePromotionsStore()
+    store.promotions = [promotion(1), promotion(2)]
+    const fresh = { ...promotion(1), imageUrl: '/images/promotions/nova.png' }
+    const put = vi.spyOn(api, 'put').mockResolvedValueOnce(ok(fresh))
+    const image = new File(['x'], 'nova.png', { type: 'image/png' })
+
+    expect(await store.replaceImage(1, image)).toBe(true)
+
+    const [url, body, config] = put.mock.calls[0]!
+    expect(url).toBe('/item-promotions/1/image')
+    expect((body as FormData).get('image')).toBe(image)
+    // An image on a phone's uplink outlasts the 15 s limit sized for JSON reads.
+    expect(config).toMatchObject({ timeout: 120_000 })
+    expect(store.promotions.map((p) => p.imageUrl)).toEqual([
+      '/images/promotions/nova.png',
+      '/images/promotions/2.png',
+    ])
+
+    // Not in the list: still a success, nothing to swap.
+    put.mockResolvedValueOnce(ok(promotion(99)))
+    expect(await store.replaceImage(99, image)).toBe(true)
+
+    put.mockRejectedValueOnce(refused('Formato de imagem inválido. Envie JPEG, PNG ou WebP.'))
+    expect(await store.replaceImage(1, image)).toBe(false)
+    expect(store.error).toContain('Formato de imagem')
+
+    put.mockRejectedValueOnce(new Error('timeout of 120000ms exceeded'))
+    expect(await store.replaceImage(1, image)).toBe(false)
+    expect(store.error).toBe('timeout of 120000ms exceeded')
+  })
+
   it('reports each refused write', async () => {
     const store = usePromotionsStore()
     vi.spyOn(api, 'put').mockRejectedValue(refused('Promoção arquivada não pode ser editada.'))

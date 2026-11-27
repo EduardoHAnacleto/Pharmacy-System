@@ -270,6 +270,12 @@ export default {
     dateStart: 'Início',
     dateEnd: 'Fim',
     image: 'Imagem',
+    replaceImage: 'Trocar imagem',
+    keepCurrentImage: 'Manter a atual',
+    replaceImageHelp: 'Opcional. Só esta promoção passa a usar a nova imagem.',
+    replaceImagePending: 'A nova imagem será salva junto com as alterações.',
+    imageMissingHint:
+      'A imagem desta promoção sumiu do armazenamento. Envie o arquivo de novo para restaurá-la.',
     publish: 'Publicada',
     requiresPrescription: 'Requer receita',
     savePromotion: 'Salvar promoção',
@@ -292,7 +298,7 @@ export default {
     noImage: 'sem imagem',
     reactivatedFrom: 'reativada de #{id}',
     missingImages:
-      '{count} promoção(ões) apontam para uma imagem que não está mais no disco. Reative-as com uma nova imagem para corrigir.',
+      '{count} promoção(ões) apontam para uma imagem que não está mais no armazenamento. Edite cada uma e use "Trocar imagem" para corrigir.',
     archivedTitle: 'Arquivadas',
     refresh: 'Atualizar',
     archivedIntro:

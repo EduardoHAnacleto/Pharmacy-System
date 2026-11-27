@@ -70,6 +70,30 @@ namespace Storefront.Api.Controllers
         }
 
         // ===============================
+        // REPLACE IMAGE
+        // ===============================
+
+        /// <summary>
+        /// Replaces the artwork of one promotion and nothing else.
+        /// </summary>
+        /// <remarks>
+        /// Its own resource rather than a field of the update: the fields travel as
+        /// JSON, an image as multipart, and an edit that changes only the price
+        /// should not re-upload a file. Other promotions sharing the old asset
+        /// keep it - see <see cref="IPromotionService.ReplaceImageAsync"/>.
+        /// </remarks>
+        [HttpPut("{id:int}/image")]
+        [Authorize(Roles = Roles.Admin)]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> ReplaceImage(
+            int id, [FromForm] PromotionImageRequestDto dto, CancellationToken ct)
+        {
+            var result = await _promotions.ReplaceImageAsync(id, dto.Image, CurrentUserId, CurrentUserName, ct);
+
+            return result.Succeeded ? Ok(result.Promotion) : Resolve(result);
+        }
+
+        // ===============================
         // ARCHIVE
         // ===============================
 

@@ -87,17 +87,55 @@
               <input id="promotion-end" type="date" class="form-control" v-model="form.dateEnd" />
             </div>
 
-            <!-- Hidden while editing: the image belongs to the media asset and is
-                 replaced through reactivation, not through an update. -->
-            <div v-if="!editingId" class="col-md-6 mb-2">
-              <label class="form-label small" for="promotion-image">{{ t('admin.image') }}</label>
+            <!--
+              Required to create, optional to edit. While editing, the picker
+              sits behind a button: the current image is already chosen, and a
+              bare "no file selected" box read as if it had been lost. The new
+              file is sent on Save and dropped on Cancel, like every other field.
+            -->
+            <div class="col-md-6 mb-2">
+              <label v-if="!editingId" class="form-label small" for="promotion-image">
+                {{ t('admin.image') }}
+              </label>
               <input
                 id="promotion-image"
+                ref="imageInput"
+                :key="imageInputKey"
                 type="file"
                 accept="image/*"
                 class="form-control"
+                :class="{ 'd-none': editingId }"
                 @change="handleImageUpload"
               />
+
+              <template v-if="editingId">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary btn-sm"
+                    @click="imageInput?.click()"
+                  >
+                    {{ t('admin.replaceImage') }}
+                  </button>
+                  <button
+                    v-if="imageFile"
+                    type="button"
+                    class="btn btn-link btn-sm"
+                    @click="keepCurrentImage"
+                  >
+                    {{ t('admin.keepCurrentImage') }}
+                  </button>
+                </div>
+                <small v-if="imageFile" class="form-text text-muted d-block">
+                  {{ t('admin.replaceImagePending') }}
+                </small>
+                <small v-else-if="editingImage.missing" class="form-text text-warning d-block">
+                  {{ t('admin.imageMissingHint') }}
+                </small>
+                <small v-else class="form-text text-muted d-block">
+                  {{ t('admin.replaceImageHelp') }}
+                </small>
+              </template>
             </div>
 
             <div class="col-md-6 mb-2 d-flex align-items-center">
@@ -448,6 +486,22 @@ const formError = ref(false)
 const imageFile = ref<File | null>(null)
 const imagePreview = ref<string | undefined>(undefined)
 
+/** The picker, opened by the "change image" button while editing. */
+const imageInput = ref<HTMLInputElement | null>(null)
+
+/**
+ * Bumped to remount the picker: a file input's value cannot be set, only
+ * cleared by replacing the element, and a stale file name after a save or a
+ * "keep the current one" reads as if that file were still pending.
+ */
+const imageInputKey = ref(0)
+
+/** The image the promotion being edited has now, to return to on "keep". */
+const editingImage = ref<{ url: string | undefined; missing: boolean }>({
+  url: undefined,
+  missing: false,
+})
+
 /* ======================
    DATA
 ====================== */
@@ -524,9 +578,17 @@ function handleImageUpload(event: Event) {
 
   const reader = new FileReader()
   reader.onload = () => {
-    imagePreview.value = reader.result as string
+    // A file dropped or replaced before it finished reading must not land.
+    if (imageFile.value === file) imagePreview.value = reader.result as string
   }
   reader.readAsDataURL(file)
+}
+
+/** Drops the file chosen while editing, back to the promotion's own image. */
+function keepCurrentImage() {
+  imageFile.value = null
+  imagePreview.value = editingImage.value.url
+  imageInputKey.value++
 }
 
 /* ======================
@@ -569,8 +631,8 @@ const isFormValid = computed(() => {
     return false
   }
 
-  // An image is required to create, but not to edit: an update leaves the
-  // existing media asset alone.
+  // An image is required to create, but not to edit: an edit without a new
+  // file keeps the promotion's current image.
   if (!editingId.value && !imageFile.value) return false
 
   // Only a supplied original price has to be a real discount.
@@ -613,6 +675,16 @@ async function create() {
 }
 
 async function saveEdit(id: number) {
+  // The image first. Refused, and nothing has changed yet: the admin picks
+  // another file. Accepted, and it is no longer pending, so if the fields fail
+  // after it, saving again sends only the fields.
+  if (imageFile.value) {
+    if (!(await promotionsStore.replaceImage(id, imageFile.value))) return false
+
+    imageFile.value = null
+    editingImage.value = { url: imagePreview.value, missing: false }
+  }
+
   const payload: PromotionUpdatePayload = {
     name: form.name,
     price: form.price!,
@@ -646,8 +718,13 @@ function startEdit(promotion: ItemPromotion) {
   form.categoryId = promotion.categoryId ?? null
   form.requiresPrescription = promotion.requiresPrescription
 
+  editingImage.value = {
+    url: promotion.imageMissing ? undefined : promotion.imageUrl,
+    missing: promotion.imageMissing,
+  }
   imageFile.value = null
-  imagePreview.value = promotion.imageMissing ? undefined : promotion.imageUrl
+  imagePreview.value = editingImage.value.url
+  imageInputKey.value++
 
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -797,6 +874,8 @@ function resetForm() {
 
   imageFile.value = null
   imagePreview.value = undefined
+  imageInputKey.value++
+  editingImage.value = { url: undefined, missing: false }
 }
 
 /* ======================
