@@ -25,10 +25,13 @@ export default mergeConfig(
         reporter: ['text-summary', 'json-summary', 'html'],
 
         // A floor, not a target: the run fails below it, so coverage cannot
-        // drift down unnoticed. Measured 97% lines / 96.6% statements when set.
+        // drift down unnoticed. Measured when set: 99.4% lines, 98.9%
+        // statements, 96.0% branches, 99.0% functions.
         thresholds: {
           lines: 95,
           statements: 95,
+          branches: 95,
+          functions: 95,
         },
       },
     },

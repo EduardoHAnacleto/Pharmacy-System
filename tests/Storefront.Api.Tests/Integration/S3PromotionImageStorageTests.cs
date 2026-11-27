@@ -1,6 +1,7 @@
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Storefront.Api.Options;
 using Storefront.Api.Services;
@@ -67,7 +68,7 @@ public sealed class S3PromotionImageStorageTests : IAsyncLifetime
         new BasicAWSCredentials(_minio!.GetAccessKey(), _minio.GetSecretKey()),
         new AmazonS3Config { ServiceURL = _minio.GetConnectionString(), ForcePathStyle = true });
 
-    private S3PromotionImageStorage Storage() => new(
+    private S3PromotionImageStorage Storage(ILogger<S3PromotionImageStorage>? logger = null) => new(
         Microsoft.Extensions.Options.Options.Create(new StorageOptions
         {
             Provider = StorageOptions.S3Provider,
@@ -80,7 +81,7 @@ public sealed class S3PromotionImageStorageTests : IAsyncLifetime
                 SecretAccessKey = _minio.GetSecretKey(),
             },
         }),
-        NullLogger<S3PromotionImageStorage>.Instance);
+        logger ?? NullLogger<S3PromotionImageStorage>.Instance);
 
     [SkippableFact]
     public async Task AWrittenImage_CanBeFoundReadAndDeleted()
@@ -133,5 +134,42 @@ public sealed class S3PromotionImageStorageTests : IAsyncLifetime
 
         // Deleting a key that is not ours must be a no-op, not a request.
         await storage.DeleteAsync("/images/promotions/sub/../../x");
+    }
+
+    [SkippableFact]
+    public async Task APromotionWithNoImagePath_IsSimplyAbsent()
+    {
+        // Legacy rows can hold no path at all: that is "no image", not an attack
+        // worth a warning in the log on every page view. One fact rather than a
+        // theory: every test in this class starts its own MinIO container.
+        Skip.IfNot(_dockerAvailable, "Docker is not available.");
+        var logger = new RecordingLogger();
+        using var storage = Storage(logger);
+
+        foreach (var path in new[] { null, string.Empty, "   " })
+        {
+            Assert.False(await storage.ExistsAsync(path));
+            Assert.Null(await storage.ReadAsync(path));
+            await storage.DeleteAsync(path);
+        }
+
+        Assert.Empty(logger.Warnings);
+    }
+
+    private sealed class RecordingLogger : ILogger<S3PromotionImageStorage>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+                Warnings.Add(formatter(state, exception));
+        }
     }
 }

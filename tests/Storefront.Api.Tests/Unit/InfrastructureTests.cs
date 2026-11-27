@@ -176,19 +176,48 @@ public sealed class LocalPromotionImageStorageTests : IDisposable
 
 public class EdgeCacheableAttributeTests
 {
-    private static ResultExecutingContext Context(int status, string? vary)
+    private static ResultExecutingContext Context(int status, string? vary) =>
+        Context(new ObjectResult(null) { StatusCode = status }, StatusCodes.Status200OK, vary);
+
+    private static ResultExecutingContext Context(IActionResult result, int responseStatus, string? vary = null)
     {
         var services = new ServiceCollection()
             .AddSingleton(Microsoft.Extensions.Options.Options.Create(new EdgeCacheOptions()))
             .BuildServiceProvider();
 
         var http = new DefaultHttpContext { RequestServices = services };
+        http.Response.StatusCode = responseStatus;
         if (vary != null)
             http.Response.Headers.Vary = vary;
 
         var action = new ActionContext(http, new RouteData(), new ActionDescriptor());
 
-        return new ResultExecutingContext(action, [], new ObjectResult(null) { StatusCode = status }, controller: new object());
+        return new ResultExecutingContext(action, [], result, controller: new object());
+    }
+
+    [Fact]
+    public void AValueReturnedWithoutOk_IsJudgedByTheResponseStatus()
+    {
+        // Every marked endpoint returns through Ok(...) today. ActionResult<T>
+        // turns `return list;` into an ObjectResult with no status of its own,
+        // and the next endpoint written that way must still be cached.
+        var context = Context(new ObjectResult(new[] { 1, 2 }), StatusCodes.Status200OK);
+
+        new EdgeCacheableAttribute().OnResultExecuting(context);
+
+        Assert.Equal("public, max-age=15, s-maxage=45", context.HttpContext.Response.Headers.CacheControl.ToString());
+        Assert.Equal("*", context.HttpContext.Response.Headers.AccessControlAllowOrigin.ToString());
+    }
+
+    [Fact]
+    public void AResultWithNoStatus_OnAFailedResponse_IsNotCached()
+    {
+        var context = Context(new EmptyResult(), StatusCodes.Status404NotFound);
+
+        new EdgeCacheableAttribute().OnResultExecuting(context);
+
+        Assert.False(context.HttpContext.Response.Headers.ContainsKey("Cache-Control"));
+        Assert.False(context.HttpContext.Response.Headers.ContainsKey("Access-Control-Allow-Origin"));
     }
 
     [Fact]

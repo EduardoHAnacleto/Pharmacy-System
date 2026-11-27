@@ -138,6 +138,20 @@ public class EdgeCachingTests
     }
 
     [SkippableFact]
+    public async Task TheEventBeacon_StillRefusesBodiesThatAreNotJson()
+    {
+        // The exception is for text/plain carrying JSON, not for any type at all.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var client = _fixture.CreateClient();
+
+        using var body = new StringContent("<events />", Encoding.UTF8, "application/xml");
+
+        var response = await client.PostAsync("/api/v1/analytics/events", body);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+    }
+
+    [SkippableFact]
     public async Task PlainTextJson_IsRefusedEverywhereElse()
     {
         // Accepting it on every endpoint would let any page on the web post an

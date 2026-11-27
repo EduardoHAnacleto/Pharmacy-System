@@ -174,8 +174,12 @@ public class EmptyDatabaseTests
         Assert.Equal("Primeira gravacao", (await db.StoreSettings.SingleAsync()).StoreName);
     }
 
-    [SkippableFact]
-    public async Task CorruptOpeningHours_ReadAsNoHours_NotAsACrash()
+    [SkippableTheory]
+    [InlineData("{not json")]
+    // Valid JSON that deserialises to nothing: what a script writing a null
+    // through a JSON encoder leaves behind.
+    [InlineData("null")]
+    public async Task CorruptOpeningHours_ReadAsNoHours_NotAsACrash(string stored)
     {
         // A hand-edited row must not take the whole storefront header down.
         Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
@@ -186,7 +190,7 @@ public class EmptyDatabaseTests
 
         using var scope = provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.StoreSettings.ExecuteUpdateAsync(s => s.SetProperty(x => x.OpeningHours, "{not json"));
+        await db.StoreSettings.ExecuteUpdateAsync(s => s.SetProperty(x => x.OpeningHours, stored));
 
         var settings = await SettingsService(scope.ServiceProvider, new ConfigurationBuilder().Build()).GetAsync();
 

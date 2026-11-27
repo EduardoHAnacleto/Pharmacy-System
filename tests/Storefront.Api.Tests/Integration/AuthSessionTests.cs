@@ -98,6 +98,37 @@ public class AuthSessionTests
     }
 
     [SkippableFact]
+    public async Task Logout_WithASpentOrUnknownCookie_IsStillANoContent()
+    {
+        // Two tabs logging out, or a cookie left over from before a rotation: the
+        // second request finds its token already revoked, or none at all.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var browser = CookieClient();
+
+        var login = await LoginAsync(browser);
+        login.EnsureSuccessStatusCode();
+        var cookie = login.Headers.GetValues("Set-Cookie")
+            .Single(c => c.StartsWith("pharmacy_refresh=", StringComparison.Ordinal))
+            .Split(';')[0];
+
+        (await browser.PostAsync("/api/v1/auth/logout", null)).EnsureSuccessStatusCode();
+
+        using var otherTab = _fixture.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            HandleCookies = false,
+        });
+
+        foreach (var presented in new[] { cookie, "pharmacy_refresh=never-issued" })
+        {
+            using var logout = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout");
+            logout.Headers.Add("Cookie", presented);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await otherTab.SendAsync(logout)).StatusCode);
+        }
+    }
+
+    [SkippableFact]
     public async Task ARefreshWithNoCookie_IsUnauthorized()
     {
         Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");

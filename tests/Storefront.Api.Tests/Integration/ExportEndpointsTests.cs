@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Storefront.Api.DTOs.ItemPromotion;
+using Storefront.Api.Models;
 using Storefront.Api.Services;
 using Xunit;
 
@@ -104,6 +106,54 @@ public class ExportEndpointsTests
         var csv = await DownloadAsync(admin, "promotions");
 
         Assert.Contains("\"'=HYPERLINK(\"\"x\"\"),y\"", csv);
+    }
+
+    [SkippableTheory]
+    [InlineData("-50% Dipirona")]
+    [InlineData("+Saúde Vitamina C")]
+    [InlineData("@farmacia Protetor")]
+    public async Task EveryFormulaPrefix_IsDefused(string name)
+    {
+        // "-50%" is how a shop names a sale, and Excel reads it as a subtraction.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var unique = $"{name} {Guid.NewGuid():N}"[..(name.Length + 9)];
+        await TestData.CreatePromotionAsync(admin, unique);
+
+        var csv = await DownloadAsync(admin, "promotions");
+
+        Assert.Contains($",'{unique},", csv);
+    }
+
+    [SkippableFact]
+    public async Task AnArchivedRunAndItsSuccessor_ExportTheirLineage()
+    {
+        // The archive date and the source id are what let a spreadsheet tell two
+        // runs of one campaign apart; both are blank for a promotion that has neither.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var first = await TestData.CreatePromotionAsync(admin, TestData.Unique("Primeira rodada"));
+        (await admin.PatchAsync($"/api/v1/item-promotions/{first.Id}/archive", null)).EnsureSuccessStatusCode();
+
+        var again = await admin.PostAsJsonAsync(
+            $"/api/v1/item-promotions/{first.Id}/reactivate",
+            new { dateStart = DateTime.UtcNow, dateEnd = DateTime.UtcNow.AddDays(7) });
+        var second = (await again.Content.ReadFromJsonAsync<ItemPromotionResponseDto>())!;
+
+        var rows = (await DownloadAsync(admin, "promotions")).Split('\n');
+        var firstRow = rows.Single(r => r.StartsWith($"{first.Id},", StringComparison.Ordinal)).Split(',');
+        var secondRow = rows.Single(r => r.StartsWith($"{second.Id},", StringComparison.Ordinal)).Split(',');
+
+        // id,name,price,price_before,status,date_start,date_end,source_promotion_id,
+        // created_by,created_at,archived_at,image_missing
+        Assert.Equal(PromotionStatus.Archived, firstRow[4]);
+        Assert.Equal(string.Empty, firstRow[7]);
+        Assert.Matches(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$", firstRow[10]);
+
+        Assert.Equal(first.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), secondRow[7]);
+        Assert.Equal(string.Empty, secondRow[10]);
     }
 
     [SkippableFact]

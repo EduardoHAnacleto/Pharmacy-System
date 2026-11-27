@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Storefront.Api.DTOs.Store;
@@ -28,10 +27,9 @@ namespace Storefront.Api.Controllers
 
         public StoreSettingsController(IStoreSettingsService settings) => _settings = settings;
 
-        private int CurrentUserId =>
-            int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : 0;
+        private int CurrentUserId => User.UserId();
 
-        private string CurrentUserName => User.Identity?.Name ?? "unknown";
+        private string CurrentUserName => User.UserName();
 
         /// <summary>Returns the shop's public configuration.</summary>
         [HttpGet]

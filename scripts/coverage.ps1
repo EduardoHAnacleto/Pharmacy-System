@@ -2,12 +2,14 @@
 #
 #   .\scripts\coverage.ps1
 #
-# Backend: line coverage of the Storefront.Api assembly, EF migrations excluded
-# (generated code; see tests/coverage.runsettings). Needs Docker for the
-# integration tests - without it they skip and the number drops honestly.
+# Backend: lines, branches and methods of the Storefront.Api assembly, EF
+# migrations excluded (generated code; see tests/coverage.runsettings). Needs
+# Docker for the integration tests - without it they skip and the numbers drop
+# honestly. A method counts as covered once any of its lines ran.
 #
 # Frontend: every file under src/ is counted, including ones no test imports;
-# vitest.config.ts enforces the same floor on lines and statements.
+# vitest.config.ts enforces the same floor on lines, statements, branches and
+# functions.
 #
 # Pure ASCII on purpose, like the other scripts here.
 
@@ -42,10 +44,16 @@ if ($report) {
     $lines = 100 * [double]$cobertura.coverage.'line-rate'
     $branches = 100 * [double]$cobertura.coverage.'branch-rate'
 
-    $color = if ($lines -ge $Minimum) { 'Green' } else { 'Red' }
-    Write-Host ('Backend:  lines {0:N1}%  branches {1:N1}%' -f $lines, $branches) -ForegroundColor $color
+    $allMethods = @($cobertura.SelectNodes('//method'))
+    $ranMethods = @($allMethods | Where-Object { [double]$_.'line-rate' -gt 0 })
+    $methods = if ($allMethods.Count -gt 0) { 100 * $ranMethods.Count / $allMethods.Count } else { 0 }
 
-    if ($lines -lt $Minimum) { $failed = $true }
+    $belowFloor = @($lines, $branches, $methods | Where-Object { $_ -lt $Minimum }).Count -gt 0
+
+    $color = if ($belowFloor) { 'Red' } else { 'Green' }
+    Write-Host ('Backend:  lines {0:N1}%  branches {1:N1}%  methods {2:N1}%' -f $lines, $branches, $methods) -ForegroundColor $color
+
+    if ($belowFloor) { $failed = $true }
 }
 else {
     Write-Host 'Backend: no coverage report was produced.' -ForegroundColor Red

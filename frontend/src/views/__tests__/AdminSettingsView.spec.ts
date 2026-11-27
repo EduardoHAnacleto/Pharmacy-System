@@ -84,6 +84,114 @@ describe('AdminSettingsView', () => {
     expect(wrapper.find('.alert-success').exists()).toBe(true)
   })
 
+  it('sends every field to the API under its own name', async () => {
+    // Fourteen text inputs bind through look-alike computed wrappers; one bound
+    // to its neighbour's key would save the licence into the manager's name and
+    // no other test would notice.
+    const settings = useSettingsStore()
+    settings.settings = shop()
+    settings.loaded = true
+    const save = vi
+      .spyOn(service, 'updateStoreSettings')
+      .mockImplementation(async (s) => s as StoreSettings)
+
+    const wrapper = await mountSettings()
+
+    const typed: Record<string, string> = {
+      '#store-name': 'Farmácia Nova',
+      '#tagline': 'Sempre aberta',
+      '#logo-url': 'https://cdn.example/logo.png',
+      '#primary-color': '#112233',
+      '#secondary-color': '#445566',
+      '#address': 'Rua A, 1',
+      '#settings-city': 'Bauru',
+      '#country': 'NZ',
+      '#time-zone': 'Pacific/Auckland',
+      '#map-query': 'Rua A 1 Bauru',
+      '#settings-phone': '(14) 3000-0000',
+      '#whatsapp': '5514999990000',
+      '#settings-email': 'loja@example.com',
+      '#instagram': 'https://instagram.com/loja',
+      '#facebook': 'https://facebook.com/loja',
+      '#currency': 'NZD',
+      '#business-number': '12.345.678/0001-90',
+      '#technical-manager': 'Ana Souza',
+      '#technical-manager-license': 'CRF-SP 12345',
+      '#footer-text': 'Responsável técnico presente.',
+    }
+    for (const [selector, value] of Object.entries(typed)) {
+      await wrapper.find(selector).setValue(value)
+    }
+
+    await wrapper.find('#locale').setValue('en-NZ')
+    await wrapper.find('#delivery-fee').setValue('7.5')
+    await wrapper.find('#min-delivery').setValue('40')
+    await wrapper.find('#delivery-enabled').setValue(false)
+    await wrapper.find('#pickup-enabled').setValue(false)
+    await wrapper.find('#collect-tax-id').setValue(false)
+    await wrapper.find('#collect-postal').setValue(false)
+
+    // Monday's range, as an operator would retime it.
+    const [open, close] = wrapper.findAll('input[type="time"]')
+    await open!.setValue('07:30')
+    await close!.setValue('22:00')
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(save.mock.calls[0]![0]).toMatchObject({
+      storeName: 'Farmácia Nova',
+      tagline: 'Sempre aberta',
+      logoUrl: 'https://cdn.example/logo.png',
+      primaryColor: '#112233',
+      secondaryColor: '#445566',
+      address: 'Rua A, 1',
+      city: 'Bauru',
+      countryCode: 'NZ',
+      timeZone: 'Pacific/Auckland',
+      mapQuery: 'Rua A 1 Bauru',
+      phone: '(14) 3000-0000',
+      whatsAppNumber: '5514999990000',
+      email: 'loja@example.com',
+      instagramUrl: 'https://instagram.com/loja',
+      facebookUrl: 'https://facebook.com/loja',
+      currency: 'NZD',
+      locale: 'en-NZ',
+      deliveryFee: 7.5,
+      minDeliveryTotal: 40,
+      deliveryEnabled: false,
+      pickupEnabled: false,
+      collectTaxId: false,
+      collectPostalCode: false,
+      openingHours: { '1': [{ open: '07:30', close: '22:00' }] },
+      businessNumber: '12.345.678/0001-90',
+      technicalManagerName: 'Ana Souza',
+      technicalManagerLicense: 'CRF-SP 12345',
+      footerText: 'Responsável técnico presente.',
+    })
+  })
+
+  it('says it is saving while the request is in flight', async () => {
+    const settings = useSettingsStore()
+    settings.settings = shop()
+    settings.loaded = true
+    let finish: (value: StoreSettings) => void = () => {}
+    vi.spyOn(service, 'updateStoreSettings').mockReturnValue(
+      new Promise<StoreSettings>((resolve) => (finish = resolve)),
+    )
+
+    const wrapper = await mountSettings()
+    const submit = wrapper.find('button[type="submit"]')
+
+    await wrapper.find('form').trigger('submit')
+    expect(submit.text()).toBe(i18n.global.t('common.saving'))
+    expect(submit.attributes('disabled')).toBeDefined()
+
+    finish(shop())
+    await flushPromises()
+    expect(submit.text()).toBe(i18n.global.t('common.save'))
+  })
+
   it("shows the API's own reason when a save is refused, or a generic one", async () => {
     const settings = useSettingsStore()
     settings.settings = shop()

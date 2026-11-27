@@ -150,6 +150,69 @@ public class PromotionLifecycleTests
     }
 
     [SkippableFact]
+    public async Task Reactivating_CanRepriceTheNewRun_AndKeepsTheOldPricesOtherwise()
+    {
+        // The next run of a campaign is often at a different price; the old run's
+        // prices stay on the old row, where the reports compare them.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var source = await TestData.CreatePromotionAsync(admin, TestData.Unique("Reprecificada"));
+        var window = new { dateStart = DateTime.UtcNow.AddDays(-1), dateEnd = DateTime.UtcNow.AddDays(5) };
+
+        var repriced = await admin.PostAsJsonAsync(
+            $"/api/v1/item-promotions/{source.Id}/duplicate",
+            new { window.dateStart, window.dateEnd, price = 7.50m, priceBefore = 15.00m });
+        var unchanged = await admin.PostAsJsonAsync(
+            $"/api/v1/item-promotions/{source.Id}/duplicate", window);
+
+        var cheaper = (await repriced.Content.ReadFromJsonAsync<ItemPromotionResponseDto>())!;
+        var same = (await unchanged.Content.ReadFromJsonAsync<ItemPromotionResponseDto>())!;
+
+        Assert.Equal((7.50m, 15.00m), (cheaper.Price, cheaper.PriceBefore));
+        Assert.Equal((source.Price, source.PriceBefore), (same.Price, same.PriceBefore));
+        Assert.Equal(PromotionStatus.Active, cheaper.Status);
+    }
+
+    [SkippableFact]
+    public async Task Reactivating_IntoAWindowThatAlreadyEnded_RecordsItAsExpired()
+    {
+        // Back-filling a run that happened offline: it must not show up as live.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var source = await TestData.CreatePromotionAsync(admin, TestData.Unique("Retroativa"));
+
+        var response = await admin.PostAsJsonAsync(
+            $"/api/v1/item-promotions/{source.Id}/reactivate",
+            new { dateStart = DateTime.UtcNow.AddDays(-10), dateEnd = DateTime.UtcNow.AddDays(-3) });
+
+        var clone = (await response.Content.ReadFromJsonAsync<ItemPromotionResponseDto>())!;
+
+        Assert.Equal(PromotionStatus.Expired, clone.Status);
+    }
+
+    [SkippableFact]
+    public async Task TheAdminList_TakesAnyStatusOrNone_ButNotAnUnknownOne()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var draft = await TestData.CreatePromotionAsync(admin, TestData.Unique("Listada"), publish: false);
+
+        var everything = await admin.GetFromJsonAsync<PagedResultDto<ItemPromotionResponseDto>>(
+            "/api/v1/item-promotions?page=1&pageSize=100");
+        var drafts = await admin.GetFromJsonAsync<PagedResultDto<ItemPromotionResponseDto>>(
+            "/api/v1/item-promotions?status=Draft&page=1&pageSize=100");
+        var unknown = await admin.GetAsync("/api/v1/item-promotions?status=Deleted");
+
+        Assert.True(everything!.TotalItems >= drafts!.TotalItems);
+        Assert.All(drafts.Items, p => Assert.Equal(PromotionStatus.Draft, p.Status));
+        Assert.Contains(drafts.Items, p => p.Id == draft.Id);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+    }
+
+    [SkippableFact]
     public async Task ADraft_IsCreatedUnpublished()
     {
         Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
@@ -239,7 +302,13 @@ public class PromotionLifecycleTests
                 Assert.Equal(items.Select(p => p.CreatedAt).OrderDescending(), items.Select(p => p.CreatedAt));
                 break;
             case "name":
-                Assert.Equal(items.Select(p => p.Name).Order(StringComparer.Ordinal), items.Select(p => p.Name), StringComparer.Ordinal);
+                // As MySQL's utf8mb4_0900_ai_ci orders them, which is what a shopper
+                // expects: "Água" beside "Agua", not after "Zinco". Ordinal only
+                // agreed while every name started with a plain letter; one named
+                // "-50% Dipirona" was enough to tell the two apart.
+                var collation = StringComparer.Create(
+                    CultureInfo.InvariantCulture, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace);
+                Assert.Equal(items.Select(p => p.Name).Order(collation), items.Select(p => p.Name), StringComparer.Ordinal);
                 break;
             default:
                 Assert.Equal(items.Select(p => p.DateEnd).Order(), items.Select(p => p.DateEnd));
@@ -311,6 +380,34 @@ public class PromotionLifecycleTests
         Assert.Contains(alerts!, a => a.Kind == "expired-still-active" && a.PromotionId == stale.Id);
         Assert.Contains(alerts!, a => a.Kind == "price-not-a-discount" && a.PromotionId == inverted.Id);
         Assert.Contains(alerts!, a => a.Kind == "missing-image");
+    }
+
+    [SkippableFact]
+    public async Task UploadingTheSameArtworkAgain_ClearsAStaleMissingFlag()
+    {
+        // The flag said the file was gone, but it is on disk: an upload of the same
+        // bytes proves it, and every promotion sharing the asset shows its image again.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var artwork = TestData.UniquePng();
+        var first = await TestData.CreatePromotionAsync(admin, TestData.Unique("Arte marcada"), image: artwork);
+
+        using (var scope = _fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var assetId = await db.ItemPromotions.Where(p => p.Id == first.Id).Select(p => p.MediaAssetId).SingleAsync();
+            await db.MediaAssets.Where(a => a.Id == assetId).ExecuteUpdateAsync(s => s.SetProperty(a => a.IsMissing, true));
+        }
+
+        var flagged = await admin.GetFromJsonAsync<ItemPromotionResponseDto>($"/api/v1/item-promotions/{first.Id}");
+        Assert.True(flagged!.ImageMissing);
+
+        var second = await TestData.CreatePromotionAsync(admin, TestData.Unique("Arte reenviada"), image: artwork);
+        var restored = await admin.GetFromJsonAsync<ItemPromotionResponseDto>($"/api/v1/item-promotions/{first.Id}");
+
+        Assert.False(second.ImageMissing);
+        Assert.False(restored!.ImageMissing);
     }
 
     // ===============================

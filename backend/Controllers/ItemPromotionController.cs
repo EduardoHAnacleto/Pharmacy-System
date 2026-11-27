@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Storefront.Api.DTOs;
@@ -37,10 +36,9 @@ namespace Storefront.Api.Controllers
         // ===============================
         // CURRENT USER
         // ===============================
-        private int CurrentUserId =>
-            int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : 0;
+        private int CurrentUserId => User.UserId();
 
-        private string CurrentUserName => User.Identity?.Name ?? "unknown";
+        private string CurrentUserName => User.UserName();
 
         // ===============================
         // CREATE

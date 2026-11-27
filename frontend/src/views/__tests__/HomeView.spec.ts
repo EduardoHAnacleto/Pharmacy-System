@@ -162,6 +162,23 @@ describe('HomeView list states', () => {
     expect(states(wrapper)).toEqual(['noResults'])
   })
 
+  it('counts a price ceiling as a filter too', async () => {
+    // The filter that was broken until it was fixed: once it applies, an empty
+    // answer has to read as "nothing that cheap", not as an empty shop.
+    getActivePromotionsPaged
+      .mockResolvedValueOnce(page([promotion(1)], false))
+      .mockResolvedValueOnce(page([], false))
+
+    const wrapper = mountHome()
+    await flushPromises()
+
+    wrapper.findComponent(PromotionFiltersStub).vm.$emit('change', { maxPrice: 1 })
+    await flushPromises()
+
+    expect(getActivePromotionsPaged).toHaveBeenLastCalledWith(1, 12, { maxPrice: 1 })
+    expect(states(wrapper)).toEqual(['noResults'])
+  })
+
   it('keeps the grid and offers a retry when a later page fails', async () => {
     getActivePromotionsPaged
       .mockResolvedValueOnce(page([promotion(1)], true))
@@ -259,6 +276,19 @@ describe('HomeView count and scrolling', () => {
 
     expect(wrapper.find('.results-count').text()).toContain(
       i18n.global.t('home.countEndingSoon', { count: 2 }),
+    )
+  })
+
+  it('says "one" rather than "1 offers" when a single one ends this week', async () => {
+    getActivePromotionsPaged.mockResolvedValueOnce(
+      page([{ ...promotion(1), dateEnd: endingIn(2) }, promotion(2)], false),
+    )
+
+    const wrapper = mountHome()
+    await flushPromises()
+
+    expect(wrapper.find('.results-count').text()).toContain(
+      i18n.global.t('home.countEndingSoonOne'),
     )
   })
 

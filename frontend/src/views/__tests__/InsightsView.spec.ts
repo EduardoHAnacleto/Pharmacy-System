@@ -102,11 +102,13 @@ describe('InsightsView', () => {
     reports()
     const wrapper = await mountInsights()
 
-    await wrapper.find('input[type="date"]').setValue('2026-10-01')
+    const [from, to] = wrapper.findAll('input[type="date"]')
+    await from!.setValue('2026-10-01')
+    await to!.setValue('2026-10-31')
     await wrapper.find('button.btn-primary').trigger('click')
     await flushPromises()
 
-    expect(service.getFunnel).toHaveBeenLastCalledWith({ from: '2026-10-01', to: '2026-11-27' })
+    expect(service.getFunnel).toHaveBeenLastCalledWith({ from: '2026-10-01', to: '2026-10-31' })
   })
 
   it('says so when the reports cannot be loaded, and keeps going without exports', async () => {

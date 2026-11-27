@@ -263,6 +263,85 @@ describe('AdminView', () => {
     expect(wrapper.find('h5').text()).toBe(copy('admin.newPromotion'))
   })
 
+  it('refuses a new promotion with no price, or with no image', async () => {
+    // An emptied number input leaves '' behind, not null; '' < 10 is true in
+    // JavaScript, and that once let a blank price through to the server.
+    const store = await mountAdmin()
+    const add = vi.spyOn(store, 'addPromotion')
+
+    await fillForm({ name: 'Dipirona', price: '', start: '2026-12-01', end: '2026-12-31' })
+    await fillForm({ category: '1' })
+    await button(copy('admin.savePromotion')).trigger('click')
+    expect(wrapper.text()).toContain(copy('admin.formInvalid'))
+
+    await fillForm({ price: '9.9' })
+    await button(copy('admin.savePromotion')).trigger('click')
+
+    expect(add).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain(copy('admin.formInvalid'))
+  })
+
+  it('saves an unticked promotion as a draft', async () => {
+    const store = await mountAdmin()
+    const add = vi.spyOn(store, 'addPromotion').mockResolvedValue(true)
+
+    await fillForm({ name: 'Rascunho', price: '9.9', start: '2026-12-01', end: '2026-12-31' })
+    await fillForm({ category: '1' })
+    await wrapper.find('#promotion-publish').setValue(false)
+    await chooseImage()
+    await button(copy('admin.savePromotion')).trigger('click')
+    await flushPromises()
+
+    expect(add.mock.calls[0]![0]).toMatchObject({ name: 'Rascunho', publish: false })
+  })
+
+  it('describes a preview generically until the promotion has a name, and keeps it when the picker is dismissed', async () => {
+    await mountAdmin()
+
+    await chooseImage()
+    expect(wrapper.find('img.img-thumbnail').attributes('alt')).toBe(copy('admin.image'))
+
+    // Reopening the file dialog and cancelling fires change with no file.
+    const input = wrapper.find('#promotion-image')
+    Object.defineProperty(input.element, 'files', { value: [], configurable: true })
+    await input.trigger('change')
+    await fillForm({ name: 'Protetor' })
+
+    expect(wrapper.find('img.img-thumbnail').attributes('alt')).toBe('Protetor')
+  })
+
+  it('opens a promotion with no category or an unreadable date with those fields blank', async () => {
+    // Rows from before categories existed, or edited by hand: the form must
+    // open and ask, not crash or show "Invalid Date".
+    await mountAdmin((s) => {
+      s.promotions = [
+        promotion(5, { categoryId: null as unknown as number, dateEnd: 'not a date' }),
+      ]
+    })
+
+    await button(copy('admin.edit')).trigger('click')
+
+    // The "choose one" placeholder, which is the option bound to null.
+    expect((wrapper.find('#promotion-category').element as HTMLSelectElement).selectedIndex).toBe(0)
+    expect((wrapper.find('#promotion-end').element as HTMLInputElement).value).toBe('')
+    expect((wrapper.find('#promotion-start').element as HTMLInputElement).value).toBe('2026-01-01')
+  })
+
+  it('keeps an edit open when the update fails', async () => {
+    const store = await mountAdmin((s) => {
+      s.promotions = [promotion(5)]
+    })
+    vi.spyOn(store, 'updatePromotion').mockResolvedValue(false)
+
+    await button(copy('admin.edit')).trigger('click')
+    await fillForm({ price: '8.5' })
+    await button(copy('admin.savePromotion')).trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('h5').text()).toBe(copy('admin.editPromotion', { id: 5 }))
+    expect((wrapper.find('#promotion-price').element as HTMLInputElement).value).toBe('8.5')
+  })
+
   it('abandons an edit on cancel', async () => {
     await mountAdmin((s) => {
       s.promotions = [promotion(5)]
@@ -332,6 +411,29 @@ describe('AdminView', () => {
     await flushPromises()
 
     expect(duplicate).toHaveBeenCalledWith(1, expect.objectContaining({ publish: true }))
+  })
+
+  it('keeps the new window when a reactivation or a duplicate is refused', async () => {
+    // So the admin can correct the dates the API complained about, not retype them.
+    const store = await mountAdmin((s) => {
+      s.promotions = [promotion(1)]
+      s.archived = [promotion(3, { status: 'Archived' })]
+    })
+    vi.spyOn(store, 'reactivatePromotion').mockResolvedValue(false)
+    vi.spyOn(store, 'duplicatePromotion').mockResolvedValue(false)
+    vi.mocked(store.loadArchived).mockClear()
+
+    await wrapper.find('#reactivate-start').setValue('2026-12-01')
+    await wrapper.find('#reactivate-end').setValue('2026-12-31')
+
+    await button(copy('admin.reactivate')).trigger('click')
+    await flushPromises()
+    await button(copy('admin.duplicate')).trigger('click')
+    await flushPromises()
+
+    expect((wrapper.find('#reactivate-start').element as HTMLInputElement).value).toBe('2026-12-01')
+    expect((wrapper.find('#reactivate-end').element as HTMLInputElement).value).toBe('2026-12-31')
+    expect(store.loadArchived).not.toHaveBeenCalled()
   })
 
   // ===============================
@@ -408,6 +510,17 @@ describe('AdminView', () => {
     await flushPromises()
     expect(categoriesApi.deleteCategory).toHaveBeenLastCalledWith(2)
     expect(confirm).toHaveBeenCalledTimes(3)
+  })
+
+  it('sends nothing for a blank category name, even by Enter', async () => {
+    // The Add button is disabled for it; Enter on the field is not.
+    await mountAdmin()
+
+    await wrapper.find('#new-category').setValue('   ')
+    await wrapper.find('#new-category').trigger('keyup.enter')
+    await flushPromises()
+
+    expect(categoriesApi.createCategory).not.toHaveBeenCalled()
   })
 
   it('falls back to a generic message when a category change fails without one', async () => {

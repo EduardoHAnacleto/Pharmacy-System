@@ -37,6 +37,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - **Configurações e categorias que falhavam sozinhas não se recuperavam** — não
   havia botão "Tentar de novo" porque a grade tinha carregado. Agora as duas
   tentam de novo sozinhas (2 s, 5 s, 15 s) e desistem depois disso.
+- **O filtro por faixa de preço nunca era aplicado.** O `v-model` de um campo
+  numérico entrega número, e o código chamava `.trim()` nele; o erro acontecia
+  dentro do timer da busca e o filtro simplesmente não saía.
+- **O complemento do endereço não chegava à farmácia.** Era pedido no checkout,
+  guardado e limpo, mas não entrava na mensagem do WhatsApp — "apto 12, bloco B"
+  ficava no navegador do cliente.
+- **A página de contato deixava um relógio rodando** depois de fechada, quando o
+  visitante saía antes de a lista de feriados chegar.
+
+### Testes
+
+- Cobertura mínima de 95% em linhas, ramos e funções/métodos, nos dois lados:
+  `npm run test:coverage` reprova abaixo disso no frontend, e
+  `scripts/coverage.ps1` roda as duas suítes e reprova se qualquer número cair.
+- `CurrentUserId`/`CurrentUserName`, repetidos em três controllers, viraram
+  `ClaimsPrincipalExtensions`, com testes para um token sem esses claims.
 
 Transformação de uma vitrine de farmácia com dados fixos no código numa vitrine
 configurável para qualquer loja. Implementado em fases; ver
