@@ -200,6 +200,49 @@ describe('CheckoutView', () => {
     expect(message).toContain(copy('checkout.changeFor'))
   })
 
+  it('takes a cash delivery through the form itself, complement included, and no tax id when none is collected', async () => {
+    // The complement was typed, stored and cleared, and never sent: "apto 12,
+    // bloco B" stayed in the browser while the courier stood at the gate.
+    const post = vi
+      .spyOn(api, 'post')
+      .mockResolvedValue({ data: { orderNumber: 'C3', total: 23 } } as never)
+    shop({ collectTaxId: false })
+    useCartStore().setDeliveryType('delivery')
+    useCartStore().increaseQuantity(4)
+    await mountCheckout()
+
+    // The only city served is stated, not offered as a choice.
+    expect(wrapper.find('#city').exists()).toBe(false)
+    expect(wrapper.text()).toContain(`${copy('checkout.city')}: Bauru`)
+    expect(wrapper.find('#tax-id').exists()).toBe(false)
+
+    await wrapper.find('#full-name').setValue('Ana Souza')
+    await wrapper.find('#payment-method').setValue('onDelivery')
+    await wrapper.find('#delivery-payment').setValue('cash')
+    await wrapper.find('#change-for').setValue('50')
+    await wrapper.find('#street').setValue('Rua das Flores')
+    await wrapper.find('#number').setValue('120')
+    await wrapper.find('#complement').setValue('Apto 12, bloco B')
+    await wrapper.find('#neighborhood').setValue('Centro')
+    await wrapper.find('#postal-code').setValue('17000-000')
+
+    await confirm()
+    await wrapper.findAll('.modal-footer button')[1]!.trigger('click')
+    await flushPromises()
+
+    const message = sentMessage()
+    expect(message).toContain(`${copy('checkout.complement')}: Apto 12, bloco B`)
+    const changeLine = message.split('\n').find((line) => line.includes(copy('checkout.changeFor')))
+    expect(changeLine).toMatch(/50,00/)
+    expect(message).not.toContain(copy('checkout.taxId'))
+    expect(post.mock.calls[0]![1]).toMatchObject({
+      fulfillmentType: 'delivery',
+      paymentMethod: 'cash',
+      deliveryCity: 'Bauru',
+      deliveryFee: 8,
+    })
+  })
+
   it.each([
     ['credit', 'checkout.creditCard'],
     ['debit', 'checkout.debitCard'],

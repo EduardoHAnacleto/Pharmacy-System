@@ -242,6 +242,52 @@ describe('ContactInfo', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('leaves no ticker behind when the visitor leaves before the holidays arrive', async () => {
+    // The ticker used to start after the holiday request: leave first, and
+    // onBeforeUnmount had nothing to clear, so a dead page ticked every minute.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    let answer: (value: unknown[]) => void = () => {}
+    getHolidays.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    shop()
+
+    const wrapper = mount(ContactView, { global: { plugins: [i18n] } })
+    wrapper.unmount()
+
+    answer([])
+    await flushPromises()
+
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('offers the landline alone, and names a holiday by its English name when that is all there is', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-11-20T15:00:00Z'))
+    getHolidays.mockResolvedValue([
+      { date: '2026-11-20', localName: '', name: 'Black Awareness Day' },
+    ])
+    shop({ whatsAppNumber: '' })
+
+    const wrapper = mount(ContactView, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    expect(wrapper.find('a[href^="tel:"]').exists()).toBe(true)
+    expect(wrapper.find('a[href^="https://wa.me"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Black Awareness Day')
+    wrapper.unmount()
+  })
+
+  it('offers WhatsApp alone when the shop has no landline', async () => {
+    getHolidays.mockResolvedValue([])
+    shop({ phone: null })
+
+    const wrapper = mount(ContactView, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    expect(wrapper.find('a[href^="tel:"]').exists()).toBe(false)
+    expect(wrapper.find('a[href^="https://wa.me/5514999990000"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('stays useful when the holiday calendar is down, or the time zone is nonsense', async () => {
     getHolidays.mockRejectedValue(new Error('third party down'))
     shop({
