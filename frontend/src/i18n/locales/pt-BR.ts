@@ -270,9 +270,11 @@ export default {
     dateStart: 'Início',
     dateEnd: 'Fim',
     image: 'Imagem',
+    imageHint: 'JPEG, PNG ou WebP, até {max} MB.',
+    imageTooLarge: 'A imagem tem {size} MB; o limite é {max} MB. Escolha uma menor.',
     replaceImage: 'Trocar imagem',
     keepCurrentImage: 'Manter a atual',
-    replaceImageHelp: 'Opcional. Só esta promoção passa a usar a nova imagem.',
+    replaceImageHelp: 'Opcional, até {max} MB. Só esta promoção passa a usar a nova imagem.',
     replaceImagePending: 'A nova imagem será salva junto com as alterações.',
     imageMissingHint:
       'A imagem desta promoção sumiu do armazenamento. Envie o arquivo de novo para restaurá-la.',

@@ -46,6 +46,7 @@ namespace Storefront.Api.Controllers
         [HttpPost]
         [Authorize(Roles = Roles.Admin)]
         [Consumes("multipart/form-data")]
+        [ImageUploadLimit]
         public async Task<IActionResult> Create(
             [FromForm] ItemPromotionCreateRequestDto dto, CancellationToken ct)
         {
@@ -85,6 +86,7 @@ namespace Storefront.Api.Controllers
         [HttpPut("{id:int}/image")]
         [Authorize(Roles = Roles.Admin)]
         [Consumes("multipart/form-data")]
+        [ImageUploadLimit]
         public async Task<IActionResult> ReplaceImage(
             int id, [FromForm] PromotionImageRequestDto dto, CancellationToken ct)
         {

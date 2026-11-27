@@ -80,6 +80,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   (`StoreSettings.TimeZone`) em vez de UTC, então concordam com a vitrine. As
   promoções que a regra antiga encerrou com o último dia ainda pela frente são
   reabertas pela varredura.
+- **O limite de 5 MB por imagem não era aplicado.** `Uploads:MaxFileSizeBytes`
+  estava no `appsettings.json` sem que nada o lesse; o único limite era o do
+  Kestrel, fixo em 30 MB. Agora criar promoção e trocar imagem recusam um arquivo
+  maior com 413 e o motivo ("A imagem tem 5,1 MB; o limite é 5 MB."), sem ler o
+  corpo quando o tamanho declarado já passa; o limite do Kestrel é derivado da
+  mesma opção (5 MB + 64 KB), e um valor zero ou negativo impede a API de subir.
+  O admin mostra o limite ao lado do campo e recusa o arquivo ao ser escolhido,
+  antes de enviar qualquer byte.
 
 ### Testes
 

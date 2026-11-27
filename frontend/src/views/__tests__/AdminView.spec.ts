@@ -387,6 +387,85 @@ describe('AdminView', () => {
     expect(wrapper.text()).not.toContain(copy('admin.imageMissingHint'))
   })
 
+  // ===============================
+  // IMAGE SIZE
+  // ===============================
+
+  /** Chooses a file that claims the given size, without allocating it. */
+  async function chooseOfSize(name: string, size: number) {
+    const input = wrapper.find('#promotion-image')
+    const file = new File(['png'], name, { type: 'image/png' })
+    Object.defineProperty(file, 'size', { value: size })
+    Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+    await input.trigger('change')
+  }
+
+  const MB = 1024 * 1024
+
+  it('states the limit up front, and refuses a larger file before a byte is sent', async () => {
+    // A 12 MB photo straight off a phone: refused on choosing it, not after
+    // the phone has spent its data uploading it.
+    const store = await mountAdmin()
+    const add = vi.spyOn(store, 'addPromotion')
+
+    expect(wrapper.text()).toContain(copy('admin.imageHint', { max: '5' }))
+
+    await chooseOfSize('celular.jpg', 12 * MB)
+
+    expect(wrapper.text()).toContain(copy('admin.imageTooLarge', { size: '12', max: '5' }))
+    expect(wrapper.find('img.img-thumbnail').exists()).toBe(false)
+
+    await fillForm({ name: 'Protetor', price: '9.9', start: '2026-12-01', end: '2026-12-31' })
+    await fillForm({ category: '1' })
+    await button(copy('admin.savePromotion')).trigger('click')
+    expect(add).not.toHaveBeenCalled()
+
+    // A file within the limit is taken, and the reason goes away with it.
+    await chooseImage()
+    expect(wrapper.text()).not.toContain(copy('admin.imageTooLarge', { size: '12', max: '5' }))
+  })
+
+  it('keeps the current image when the replacement is too large, and takes one of exactly 5 MB', async () => {
+    const store = await mountAdmin((s) => {
+      s.promotions = [promotion(5)]
+    })
+    const replace = vi.spyOn(store, 'replaceImage').mockResolvedValue(true)
+    vi.spyOn(store, 'updatePromotion').mockResolvedValue(true)
+
+    await button(copy('admin.edit')).trigger('click')
+    expect(wrapper.text()).toContain(copy('admin.replaceImageHelp', { max: '5' }))
+
+    // One byte over reads 5,1 MB, never "5 MB, the limit is 5 MB".
+    await chooseOfSize('grande.png', 5 * MB + 1)
+
+    expect(wrapper.text()).toContain(copy('admin.imageTooLarge', { size: '5,1', max: '5' }))
+    expect(wrapper.find('img.img-thumbnail').attributes('src')).toBe('/images/promotions/5.png')
+    expect(wrapper.text()).not.toContain(copy('admin.replaceImagePending'))
+
+    await chooseOfSize('exata.png', 5 * MB)
+
+    expect(wrapper.text()).not.toContain(copy('admin.imageTooLarge', { size: '5,1', max: '5' }))
+    expect(wrapper.text()).toContain(copy('admin.replaceImagePending'))
+
+    await button(copy('admin.savePromotion')).trigger('click')
+    await flushPromises()
+    expect(replace).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'exata.png' }))
+  })
+
+  it('forgets a refused file once the admin moves on', async () => {
+    await mountAdmin((s) => {
+      s.promotions = [promotion(5)]
+    })
+
+    await chooseOfSize('grande.png', 9 * MB)
+    await button(copy('admin.edit')).trigger('click')
+    expect(wrapper.text()).not.toContain(copy('admin.imageTooLarge', { size: '9', max: '5' }))
+
+    await chooseOfSize('grande.png', 9 * MB)
+    await button(copy('common.cancel')).trigger('click')
+    expect(wrapper.text()).not.toContain(copy('admin.imageTooLarge', { size: '9', max: '5' }))
+  })
+
   it('ignores a file that finished reading after it was dropped', async () => {
     // FileReader answers when it answers; "keep" may come first.
     await mountAdmin((s) => {

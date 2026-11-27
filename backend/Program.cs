@@ -109,6 +109,17 @@ else if (!string.Equals(storageOptions.Provider, StorageOptions.LocalProvider, S
 var proxyOptions = builder.Configuration.GetSection(ProxyOptions.SectionName).Get<ProxyOptions>()
                    ?? new ProxyOptions();
 
+var uploadOptions = builder.Configuration.GetSection(UploadOptions.SectionName).Get<UploadOptions>()
+                    ?? new UploadOptions();
+
+// Zero or less would refuse every image - and below Kestrel's own floor, every
+// request - so it is a configuration mistake, not a policy.
+if (uploadOptions.MaxFileSizeBytes <= 0)
+{
+    throw new InvalidOperationException(
+        $"Uploads:MaxFileSizeBytes must be positive, not {uploadOptions.MaxFileSizeBytes}.");
+}
+
 // Comma-separated list, e.g. "https://shop.example.com,http://localhost:5173".
 var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -135,14 +146,19 @@ builder.Services.Configure<StorageOptions>(
     builder.Configuration.GetSection(StorageOptions.SectionName));
 builder.Services.Configure<EdgeCacheOptions>(
     builder.Configuration.GetSection(EdgeCacheOptions.SectionName));
+builder.Services.Configure<UploadOptions>(
+    builder.Configuration.GetSection(UploadOptions.SectionName));
 
 // text/plain JSON, only where an endpoint opts in - see TextPlainJson.cs.
 builder.Services.AddControllers(options =>
     options.InputFormatters.Add(new TextPlainJsonInputFormatter()));
 
+// No request needs more than the largest image and the form around it. The
+// upload endpoints answer an oversized one themselves, with the reason
+// (ImageUploadLimitAttribute); this is the floor under everything else.
 builder.WebHost.ConfigureKestrel(options =>
 {
-    options.Limits.MaxRequestBodySize = 30 * 1024 * 1024; // 30 MB
+    options.Limits.MaxRequestBodySize = uploadOptions.MaxRequestBytes;
 });
 
 builder.Services.AddEndpointsApiExplorer();

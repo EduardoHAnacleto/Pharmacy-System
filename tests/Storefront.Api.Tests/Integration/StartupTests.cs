@@ -27,6 +27,8 @@ public class StartupTests
     [InlineData("Jwt:SigningKey", "too-short", "Jwt:SigningKey")]
     [InlineData("Storage:Provider", "Ftp", "Storage:Provider must be")]
     [InlineData("Storage:Provider", "S3", "Storage:S3:ServiceUrl")]
+    // Zero would refuse every image, and cap every request body at 64 KB.
+    [InlineData("Uploads:MaxFileSizeBytes", "0", "Uploads:MaxFileSizeBytes")]
     public async Task AMisconfiguredApi_RefusesToStart(string key, string value, string named)
     {
         Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");

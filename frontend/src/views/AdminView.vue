@@ -133,9 +133,17 @@
                   {{ t('admin.imageMissingHint') }}
                 </small>
                 <small v-else class="form-text text-muted d-block">
-                  {{ t('admin.replaceImageHelp') }}
+                  {{ t('admin.replaceImageHelp', { max: maxImageMegabytes }) }}
                 </small>
               </template>
+              <small v-else class="form-text text-muted d-block">
+                {{ t('admin.imageHint', { max: maxImageMegabytes }) }}
+              </small>
+
+              <!-- Said before the upload, not after: see utils/imageUpload. -->
+              <small v-if="imageError" class="form-text text-danger d-block" role="alert">
+                {{ imageError }}
+              </small>
             </div>
 
             <div class="col-md-6 mb-2 d-flex align-items-center">
@@ -450,6 +458,7 @@ import {
 } from '@/services/itemPromotionService'
 import { formatDate, formatMoney } from '@/utils/format'
 import { fromDateInput, toDateInput } from '@/utils/floatingDate'
+import { MAX_IMAGE_BYTES, megabytes } from '@/utils/imageUpload'
 import { discountOf } from '@/utils/promotionPricing'
 import { broadcastLink, endingSoonForBroadcast } from '@/utils/promotionBroadcast'
 import { useSettingsStore } from '@/stores/settings'
@@ -458,7 +467,7 @@ import { STATUS_BADGE_CLASS, STATUS_LABELS, type ItemPromotion } from '@/types/i
 /* ======================
    ROUTER / STORE
 ====================== */
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const promotionsStore = usePromotionsStore()
 const authStore = useAuthStore()
@@ -502,6 +511,11 @@ const editingImage = ref<{ url: string | undefined; missing: boolean }>({
   url: undefined,
   missing: false,
 })
+
+/** Why the last file chosen was not taken, or null. */
+const imageError = ref<string | null>(null)
+
+const maxImageMegabytes = computed(() => megabytes(MAX_IMAGE_BYTES, locale.value))
 
 /* ======================
    DATA
@@ -575,6 +589,17 @@ function handleImageUpload(event: Event) {
   const file = input.files?.[0]
   if (!file) return
 
+  if (file.size > MAX_IMAGE_BYTES) {
+    // Refused here, before a byte is sent; whatever was chosen before stays.
+    imageError.value = t('admin.imageTooLarge', {
+      size: megabytes(file.size, locale.value),
+      max: maxImageMegabytes.value,
+    })
+    imageInputKey.value++
+    return
+  }
+
+  imageError.value = null
   imageFile.value = file
 
   const reader = new FileReader()
@@ -587,6 +612,7 @@ function handleImageUpload(event: Event) {
 
 /** Drops the file chosen while editing, back to the promotion's own image. */
 function keepCurrentImage() {
+  imageError.value = null
   imageFile.value = null
   imagePreview.value = editingImage.value.url
   imageInputKey.value++
@@ -727,6 +753,7 @@ function startEdit(promotion: ItemPromotion) {
   imageFile.value = null
   imagePreview.value = editingImage.value.url
   imageInputKey.value++
+  imageError.value = null
 
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -870,6 +897,7 @@ function resetForm() {
   imageFile.value = null
   imagePreview.value = undefined
   imageInputKey.value++
+  imageError.value = null
   editingImage.value = { url: undefined, missing: false }
 }
 

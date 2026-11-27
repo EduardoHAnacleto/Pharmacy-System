@@ -268,9 +268,11 @@ export default {
     dateStart: 'Starts',
     dateEnd: 'Ends',
     image: 'Image',
+    imageHint: 'JPEG, PNG or WebP, up to {max} MB.',
+    imageTooLarge: 'This image is {size} MB; the limit is {max} MB. Choose a smaller one.',
     replaceImage: 'Change image',
     keepCurrentImage: 'Keep the current one',
-    replaceImageHelp: 'Optional. Only this offer moves to the new image.',
+    replaceImageHelp: 'Optional, up to {max} MB. Only this offer moves to the new image.',
     replaceImagePending: 'The new image is saved together with your changes.',
     imageMissingHint:
       "This offer's image is gone from storage. Upload the file again to restore it.",
