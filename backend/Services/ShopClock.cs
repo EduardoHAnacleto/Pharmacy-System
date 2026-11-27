@@ -20,8 +20,11 @@ namespace Storefront.Api.Services
     {
         public static async Task<DateTime> NowAsync(AppDbContext context, CancellationToken ct = default)
         {
+            // Ordered, though there is one row: an unordered First is what EF Core
+            // warns about in the log on every start, and the warning was this.
             var zone = await context.StoreSettings
                 .AsNoTracking()
+                .OrderBy(s => s.Id)
                 .Select(s => s.TimeZone)
                 .FirstOrDefaultAsync(ct);
 

@@ -78,7 +78,10 @@ RUN apt-get update \
 # docker-compose.yml so uploads survive container rebuilds.
 RUN mkdir -p wwwroot/images/promotions
 
-ENV ASPNETCORE_URLS=http://+:80
+# HTTP_PORTS, not URLS: the base image already sets ASPNETCORE_HTTP_PORTS=8080,
+# and overriding it through ASPNETCORE_URLS made every start log a warning
+# that the two disagreed.
+ENV ASPNETCORE_HTTP_PORTS=80
 EXPOSE 80
 
 COPY --from=build /app/out .

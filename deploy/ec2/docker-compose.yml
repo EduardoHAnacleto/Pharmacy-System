@@ -17,9 +17,22 @@
 # at load time with the variable's name instead of failing somewhere later.
 name: storefront
 
+# Docker keeps each container's output in a JSON file that, by default, grows
+# until the disk is full - on a small EBS volume, a slow silent failure that
+# ends with MySQL unable to write. Three files of 10 MB per service, rotated.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
-    image: mysql:8.0
+    logging: *logging
+    # mysql:8.0 with low-memory.cnf baked in: mysql/Dockerfile says why it is
+    # not a bind mount. Built on the first `up`; `up -d --build db` after an edit.
+    build: ./mysql
+    image: storefront-db:local
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set it in .env, see .env.example}
@@ -28,8 +41,6 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set it in .env, see .env.example}
     volumes:
       - db_data:/var/lib/mysql
-      # Sized for a 2 GB instance shared with the API - see the file.
-      - ./mysql/low-memory.cnf:/etc/mysql/conf.d/low-memory.cnf:ro
     # 127.0.0.1, not localhost: see the long note in the root docker-compose.yml.
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
@@ -40,6 +51,7 @@ services:
     networks: [internal]
 
   migrator:
+    logging: *logging
     image: ${IMAGE_PREFIX:-ghcr.io/eduardohanacleto}/storefront-migrator:${IMAGE_TAG:-latest}
     restart: "no"
     depends_on:
@@ -51,6 +63,7 @@ services:
     networks: [internal]
 
   api:
+    logging: *logging
     image: ${IMAGE_PREFIX:-ghcr.io/eduardohanacleto}/storefront-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
@@ -110,6 +123,7 @@ services:
     networks: [internal]
 
   cloudflared:
+    logging: *logging
     image: cloudflare/cloudflared:2026.11.2
     restart: unless-stopped
     # The tunnel's routes live in the Cloudflare dashboard (Networking >

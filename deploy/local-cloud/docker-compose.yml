@@ -23,7 +23,9 @@ name: storefront-cloudsim
 
 services:
   db:
-    image: mysql:8.0
+    # The production image, low-memory.cnf baked in (see ../ec2/mysql/Dockerfile).
+    build: ../ec2/mysql
+    image: storefront-cloudsim-db:local
     restart: "no"
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?run scripts/cloud-local-up.ps1}
@@ -32,7 +34,6 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?run scripts/cloud-local-up.ps1}
     volumes:
       - db_data:/var/lib/mysql
-      - ../ec2/mysql/low-memory.cnf:/etc/mysql/conf.d/low-memory.cnf:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 5s

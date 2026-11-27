@@ -152,9 +152,18 @@ Copie `deploy/ec2/` para a instância (por exemplo, `/opt/storefront`), então:
 cd /opt/storefront
 cp .env.example .env
 nano .env                 # preencha tudo; gere segredos com openssl rand -base64 48
-docker compose up -d
+docker compose up -d      # na primeira vez também constrói a imagem do MySQL
 docker compose ps         # api (healthy), cloudflared (running), migrator (exited 0)
 ```
+
+O MySQL é a imagem oficial com o `mysql/low-memory.cnf` copiado para dentro
+(`mysql/Dockerfile`), e não montado: o MySQL ignora, com só um aviso no próprio
+log, um arquivo de configuração que qualquer usuário pode alterar, e um arquivo
+vindo de um checkout no Windows chega assim. Depois de editar o `.cnf`,
+`docker compose up -d --build db`.
+
+Cada serviço guarda no máximo três arquivos de log de 10 MB (`x-logging` no
+compose); sem isso, o Docker deixa os logs crescerem até lotar o disco.
 
 ---
 
@@ -170,6 +179,11 @@ curl -sI https://api.<domínio>/api/v1/store-settings | grep -i -E 'cf-cache-sta
 curl -sI https://api.<domínio>/api/v1/categories | grep -i -E 'cf-cache-status|cache-control'
 #   cache-control: no-store
 #   cf-cache-status: DYNAMIC
+
+# O MySQL leu o low-memory.cnf (256, 0, 40). 128, 1, 151 são os padrões:
+# o arquivo foi ignorado.
+echo 'SELECT @@innodb_buffer_pool_size DIV 1048576, @@performance_schema, @@max_connections' \
+  | docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N 2>/dev/null'
 ```
 
 Depois, abra `https://loja.<domínio>`, entre no admin, crie uma promoção com
@@ -232,3 +246,9 @@ Pages servindo o SPA em outra origem.
 
 O que **não** dá para simular é o cache da borda em si; os testes de integração
 (`EdgeCachingTests`) fixam os cabeçalhos que o dirigem.
+
+Nem o login do admin no Safari ao recarregar a página: o cookie de sessão é
+`Secure` e a simulação roda em http. O Chromium abre exceção para `127.0.0.1`
+e manda o cookie; o WebKit o guarda, mas só o envia por HTTPS, então no
+Safari (e no projeto `mobile-safari` do Playwright) recarregar o admin na
+simulação volta para o login. Em produção, tudo é HTTPS.

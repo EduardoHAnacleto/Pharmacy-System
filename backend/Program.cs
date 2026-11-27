@@ -417,13 +417,22 @@ var app = builder.Build();
 // ===============================
 // PIPELINE
 // ===============================
-// First in the pipeline so it also catches failures from the middleware below.
+// Outside the exception handler, so it logs each request with the status the
+// client really got. Inside it, it saw exceptions before they were handled and
+// assumed 500: a visitor whose phone dropped the connection mid-request - a
+// cancelled query, which the handler answers 499 - was logged as a server
+// error with a stack trace. Health checks only when they fail: logged at
+// Information, the probes were thousands of identical lines a day (15 000 in
+// 16 hours on the test stack), burying what the log is for and, on the EC2,
+// filling a small disk for nothing.
+app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevel.For);
+
+// Catches failures from everything below it. A request the client abandoned
+// becomes a 499 here (see GlobalExceptionHandler), not a 500.
 app.UseExceptionHandler();
 
 // Before anything that reads the client address - the rate limiter above all.
 app.UseClientIpFromHeader(proxyOptions.ClientIpHeader);
-
-app.UseSerilogRequestLogging();
 
 // Every /api response is no-store unless an endpoint marks itself
 // [EdgeCacheable]. See EdgeCaching.cs.

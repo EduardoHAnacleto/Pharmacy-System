@@ -88,8 +88,47 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   mesma opção (5 MB + 64 KB), e um valor zero ou negativo impede a API de subir.
   O admin mostra o limite ao lado do campo e recusa o arquivo ao ser escolhido,
   antes de enviar qualquer byte.
+- **O MySQL ignorava o `low-memory.cnf`.** Montado a partir de um checkout no
+  Windows, o arquivo chegava com permissão 777, e o MySQL descarta em silêncio
+  (um aviso no próprio log) uma configuração que qualquer um pode alterar: a
+  simulação rodava com Performance Schema ligado, 128 MB de pool e 151
+  conexões. O `.cnf` agora é copiado para uma imagem (`deploy/ec2/mysql/`).
+- **No celular, o carrinho com itens e o cabeçalho do admin passavam da largura
+  da tela** (até 84 px num iPhone 14); as linhas agora quebram.
+- **O menu do celular não fechava ao trocar de página** — o colapso do Bootstrap
+  não percebe a navegação de uma SPA. O Vue controla o menu agora, o botão se
+  anuncia como "Menu" (era "Principal"), e o JavaScript do Bootstrap saiu do
+  bundle: 80 KB a menos (347 → 268 KB).
+- **Nenhuma visualização de promoção era registrada** numa loja com até 12
+  ofertas. A grade pedia para observar seus cards durante o setup, antes de eles
+  existirem, e depois só quando o número de produtos mudava — o que, com uma
+  página só, nunca acontece. O funil dos insights começava em zero sem erro
+  nenhum. O teste unitário passava porque o `IntersectionObserver` falso não
+  observava nada e o teste disparava o retorno à mão; agora ele se comporta como
+  o navegador, e um teste E2E confere o envio num navegador real.
+- **Um lote de analytics em voo ao sair da página se perdia**: já tinha saído
+  da fila do beacon e era abortado com a página. Enviado com `fetch` e
+  `keepalive`, sobrevive à navegação.
+- **Logs**: um visitante que desiste da requisição (499) era registrado como
+  erro 500 com stack trace; os health checks eram a maior parte do log (15 mil
+  linhas em 16 h) e agora só aparecem quando falham; sumiram o aviso do EF Core
+  sobre `First` sem `OrderBy` e o de portas do ASP.NET; os containers da EC2
+  têm rotação de log.
 
 ### Testes
+
+- O E2E reprova qualquer teste com erro silencioso: exceção não tratada, erro
+  ou aviso do Vue no console, chamada de API não simulada ou requisição para a
+  internet. Antes, a suíte passava enquanto o servidor de desenvolvimento
+  registrava um erro de proxy por teste. Um backend dublê (`e2e/stub-backend.mjs`)
+  responde ao que escapa da interceptação do navegador (os beacons).
+- O E2E roda também num Pixel 7 e num iPhone 14, e confere que nenhuma página
+  — vitrine, carrinho com itens, checkout, contato, login e as três do admin —
+  rola para o lado.
+- O E2E sobe o app e navega em `127.0.0.1`, não em `localhost`: no Windows o
+  Vite escutava só em `[::1]`, e o Firefox de vez em quando resolvia `localhost`
+  para IPv4 e tinha a conexão recusada — um teste diferente falhando a cada
+  rodada. As páginas são esperadas pelo conteúdo, não por `networkidle`.
 
 - Cobertura mínima de 95% em linhas, ramos e funções/métodos, nos dois lados:
   `npm run test:coverage` reprova abaixo disso no frontend, e
