@@ -90,7 +90,14 @@ erros — sai `no-store`. Sem a regra, a Cloudflare não guarda JSON nenhum.
 | Build command | `npm run build-only` |
 | Build output | `dist` |
 | Variável de ambiente | `VITE_API_BASE_URL` = `https://api.<domínio>` |
+| Variável de ambiente | `VITE_ENABLED_LOCALES` = o mesmo valor de `ENABLED_LOCALES` no `.env` da EC2 (vazio = todos) |
 | Variável de ambiente | `NODE_VERSION` = `22` |
+
+`VITE_ENABLED_LOCALES` deixa a página no idioma padrão desde a primeira pintura —
+`<html lang>`, título, prévia de link e nome do app instalado — em vez de português
+até a API responder. Um idioma sem tradução faz o build falhar, com o motivo. A
+API continua decidindo em tempo de execução: se as duas listas divergirem, vale a
+dela assim que as configurações chegam, e só a primeira pintura fica errada.
 
 Depois, **Custom domains**: `loja.<domínio>`.
 
@@ -98,7 +105,7 @@ Sem Git (nada de CI por enquanto), dá para publicar da sua máquina:
 
 ```powershell
 cd frontend
-$env:VITE_API_BASE_URL = 'https://api.<domínio>'; npm run build-only
+$env:VITE_API_BASE_URL = 'https://api.<domínio>'; $env:VITE_ENABLED_LOCALES = 'pt-BR'; npm run build-only
 npx --yes wrangler@4.168.0 pages deploy dist --project-name storefront
 ```
 

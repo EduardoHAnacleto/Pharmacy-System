@@ -1,42 +1,48 @@
 import { readonly, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
-import enNZ from './locales/en-NZ'
-import ptBR from './locales/pt-BR'
+import { MESSAGES, readLocales, SUPPORTED_LOCALES, type SupportedLocale } from './catalog'
+
+export { SUPPORTED_LOCALES, type SupportedLocale }
 
 /**
- * Locales the storefront ships with.
+ * The languages this build was made for: VITE_ENABLED_LOCALES, the same list
+ * as the API's ENABLED_LOCALES - the Docker image and the local scripts pass
+ * .env's value in, and Cloudflare Pages has it in its build settings. Unset:
+ * every locale the app ships.
  *
- * pt-BR is the fallback because it is the language the existing shop runs in and
- * the one every string was written in first. en-NZ exists so the same build can
- * be sold outside Brazil. The API keeps its own list, with the translations of
- * its messages (backend/Localization/Languages.cs): the two must agree.
+ * It is what the storefront knows before the shop's settings arrive. Without
+ * it the first paint, and the first request's Accept-Language, were always
+ * Portuguese, and an English-only shop flashed Portuguese on every visit. The
+ * API's own list replaces it as soon as the settings land: the running
+ * deployment has the last word. A locale with no messages never gets here -
+ * the build refuses it (src/i18n/shell.ts).
  */
-export const SUPPORTED_LOCALES = ['pt-BR', 'en-NZ'] as const
+const BUILD_LOCALES: readonly SupportedLocale[] = (() => {
+  const { known } = readLocales(import.meta.env.VITE_ENABLED_LOCALES)
+  return known.length > 0 ? known : [...SUPPORTED_LOCALES]
+})()
 
-export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number]
+/** The build's default language: the first one it was made for. */
+export const DEFAULT_LOCALE: SupportedLocale = BUILD_LOCALES[0]!
 
-export const DEFAULT_LOCALE: SupportedLocale = 'pt-BR'
-
-const enabled = ref<SupportedLocale[]>([...SUPPORTED_LOCALES])
+const enabled = ref<SupportedLocale[]>([...BUILD_LOCALES])
 
 /**
  * The locales this deployment offers, first one the default.
  *
- * Chosen by whoever runs it - ENABLED_LOCALES in the API's .env - and reported
- * with the shop's settings. Until those arrive, every locale the app ships.
+ * Chosen by whoever runs it - ENABLED_LOCALES in .env - and reported by the
+ * API with the shop's settings. Until those arrive, the build's own list.
  */
 export const enabledLocales = readonly(enabled)
 
 /**
  * Takes the deployment's list, keeping only locales there are messages for.
- * Nothing usable - an older API, a typo - means all of them, never none.
+ * Nothing usable - an older API, a typo - means the build's list, never none.
  */
 export function setEnabledLocales(locales: readonly string[] | null | undefined) {
-  const known = (locales ?? [])
-    .map((locale) => SUPPORTED_LOCALES.find((l) => l.toLowerCase() === locale.toLowerCase()))
-    .filter((locale): locale is SupportedLocale => locale !== undefined)
+  const { known } = readLocales(locales)
 
-  enabled.value = known.length > 0 ? [...new Set(known)] : [...SUPPORTED_LOCALES]
+  enabled.value = known.length > 0 ? known : [...BUILD_LOCALES]
 }
 
 /**
@@ -74,17 +80,14 @@ const i18n = createI18n({
   legacy: false,
   locale: DEFAULT_LOCALE,
   fallbackLocale: DEFAULT_LOCALE,
-  messages: {
-    'pt-BR': ptBR,
-    'en-NZ': enNZ,
-  },
+  messages: MESSAGES,
 })
 
 /**
  * Switches the active locale, and the document's `lang` with it.
  *
  * Called once the shop's settings arrive, so the very first paint is in the
- * fallback locale and everything after it is in the shop's own.
+ * build's default language and everything after it is in the shop's own.
  */
 export function setLocale(locale: string | undefined | null) {
   const resolved = resolveLocale(locale)

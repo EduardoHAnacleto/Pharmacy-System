@@ -1,4 +1,12 @@
 export default {
+  // The page before the app runs, written in at build time (src/i18n/shell.ts):
+  // the tab's title, the link preview, the name on a phone's home screen.
+  meta: {
+    title: 'Promoções',
+    description: 'Confira as promoções da semana e monte seu pedido para retirada ou entrega.',
+    appDescription: 'Vitrine de promoções com pedido por WhatsApp.',
+  },
+
   common: {
     apply: 'Aplicar',
     back: 'Voltar',

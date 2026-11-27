@@ -170,6 +170,10 @@ services:
   frontend:
     build:
       context: ./frontend
+      # The same ENABLED_LOCALES the backend reads, baked into the page so its
+      # first paint is already in the default language (see the Dockerfile).
+      args:
+        VITE_ENABLED_LOCALES: ${ENABLED_LOCALES:-}
     image: ghcr.io/eduardohanacleto/storefront-frontend:latest
     container_name: storefront_frontend
     restart: unless-stopped

@@ -1,5 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<!--
+  %APP_*% are filled in at build time, in the build's default language: the
+  first of VITE_ENABLED_LOCALES (src/i18n/shell.ts, and vite.config.ts).
+-->
+<html lang="%APP_LANG%">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" href="/favicon.ico" />
@@ -22,11 +26,8 @@
       )
     </script>
 
-    <title>Promoções</title>
-    <meta
-      name="description"
-      content="Confira as promoções da semana e monte seu pedido para retirada ou entrega."
-    />
+    <title>%APP_TITLE%</title>
+    <meta name="description" content="%APP_DESCRIPTION%" />
 
     <!--
       OPEN GRAPH
@@ -37,11 +38,8 @@
       on the server; see docs/PLANO_DE_MELHORIAS.md for that gap.
     -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Promoções" />
-    <meta
-      property="og:description"
-      content="Confira as promoções da semana e monte seu pedido para retirada ou entrega."
-    />
+    <meta property="og:title" content="%APP_TITLE%" />
+    <meta property="og:description" content="%APP_DESCRIPTION%" />
     <!--
       A dedicated 1200×630 image, not the shop logo. WhatsApp and Facebook crop
       a preview to roughly that ratio, and the logo is a 3.2:1 banner: fed

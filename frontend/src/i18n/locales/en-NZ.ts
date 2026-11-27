@@ -1,4 +1,12 @@
 export default {
+  // The page before the app runs, written in at build time (src/i18n/shell.ts):
+  // the tab's title, the link preview, the name on a phone's home screen.
+  meta: {
+    title: 'Offers',
+    description: "See this week's offers and put your order together for pick-up or delivery.",
+    appDescription: 'Offers shop with ordering by WhatsApp.',
+  },
+
   common: {
     apply: 'Apply',
     back: 'Back',

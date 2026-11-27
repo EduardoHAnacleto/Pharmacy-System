@@ -13,9 +13,18 @@ RUN npm ci
 
 COPY . .
 
-# No build-time configuration. Everything shop-specific — including the WhatsApp
-# number — is fetched from /api/v1/store-settings at runtime, so one image serves
-# every shop and changing a number needs no rebuild.
+# Nothing shop-specific at build time. Everything about a shop — including the
+# WhatsApp number — is fetched from /api/v1/store-settings at runtime, so one
+# image serves every shop and changing a number needs no rebuild.
+#
+# One fact about the deployment is: which languages it offers. ENABLED_LOCALES
+# in .env reaches here as a build arg (docker-compose.yml), so the page is in
+# the default language from its first paint - its <html lang>, its title, the
+# link preview, the installed app's name - instead of Portuguese until the API
+# answers. Empty: every language. A language with no translations fails here.
+# Changing it means rebuilding this image; the API enforces the list at runtime
+# either way.
+ARG VITE_ENABLED_LOCALES=
 RUN npm run build
 
 # =====================

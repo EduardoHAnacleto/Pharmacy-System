@@ -102,6 +102,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   campo ("Nome da loja: Use no máximo 100 caracteres."), em vez de "Não foi
   possível salvar". E deixou de mostrar o texto técnico do axios em inglês
   ("Request failed with status code 500", "timeout of 120000ms exceeded").
+- **A página já nasce no idioma do deploy.** Antes da resposta da API, a
+  primeira pintura e a primeira requisição eram sempre em português — uma loja só
+  em inglês piscava português a cada visita. O build agora recebe a mesma lista
+  (`VITE_ENABLED_LOCALES`: build arg da imagem a partir do `ENABLED_LOCALES` do
+  `.env`, variável do build no Cloudflare Pages, lida do `.env.cloudsim` pela
+  simulação) e começa no primeiro idioma dela; a API continua com a palavra final
+  quando responde. O `index.html` (`lang`, título, descrição, Open Graph) e o
+  `manifest.webmanifest` são escritos no build nesse idioma — as prévias de link
+  do WhatsApp e o nome do app instalado eram português fixo. Um idioma sem
+  tradução faz o build falhar, como já fazia a API.
 - Salvar um novo idioma nas configurações troca o idioma do admin na hora.
 - Os rótulos de abertura/fechamento dos horários eram montados juntando palavras
   ("Segunda Aberto"); viraram uma frase com marcador.

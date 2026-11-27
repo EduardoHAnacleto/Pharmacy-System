@@ -98,16 +98,22 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # --- Storefront ----------------------------------------------------------------
-# Built exactly as for Pages: the API's origin baked in, nothing else.
+# Built exactly as for Pages: the API's origin baked in, and the languages - the
+# same ENABLED_LOCALES the API reads from .env.cloudsim, so the first paint is
+# already in the default one.
 Write-Host 'Building the storefront against the local API...'
+$enabledLocales = (Get-Content $envFile | Where-Object { $_ -match '^ENABLED_LOCALES=' } |
+    Select-Object -Last 1) -replace '^ENABLED_LOCALES=', ''
 Push-Location $frontend
 try {
     $env:VITE_API_BASE_URL = "http://127.0.0.1:$ApiPort"
+    $env:VITE_ENABLED_LOCALES = "$enabledLocales"
     & npm run build-only
     if ($LASTEXITCODE -ne 0) { throw 'npm run build-only failed.' }
 }
 finally {
     Remove-Item Env:\VITE_API_BASE_URL -ErrorAction SilentlyContinue
+    Remove-Item Env:\VITE_ENABLED_LOCALES -ErrorAction SilentlyContinue
     Pop-Location
 }
 
