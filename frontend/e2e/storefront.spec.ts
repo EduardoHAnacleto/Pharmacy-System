@@ -381,6 +381,156 @@ test.describe('storefront', () => {
   })
 })
 
+test.describe('navigation and floating buttons', () => {
+  type Box = { x: number; y: number; width: number; height: number }
+
+  /** On a phone the links sit in the collapsed menu; on a desktop they are in the bar. */
+  async function openMenuOnAPhone(page: Page, isMobile: boolean) {
+    if (isMobile) await page.getByRole('button', { name: 'Menu' }).click()
+  }
+
+  /** Space between two consecutive links: below each other on a phone, beside on a desktop. */
+  function gapBetween(a: Box, b: Box, isMobile: boolean) {
+    return isMobile ? b.y - (a.y + a.height) : b.x - (a.x + a.width)
+  }
+
+  /**
+   * The Login button shares the first row with the shop's name. A name too
+   * long for the row once pushed the button and the menu toggler onto a row of
+   * their own instead of being cut short - on screen, and still wrong.
+   */
+  async function expectBesideTheShopName(page: Page) {
+    const name = (await page.locator('.navbar-brand').boundingBox())!
+    const login = (await page.locator('.navbar-end a.nav-account').boundingBox())!
+
+    expect(login.y, 'Login starts above the bottom of the shop name').toBeLessThan(
+      name.y + name.height,
+    )
+    expect(name.y, 'the shop name starts above the bottom of Login').toBeLessThan(
+      login.y + login.height,
+    )
+  }
+
+  /** Whether an element's box lies entirely inside the visible window. */
+  async function onScreen(page: Page, selector: string) {
+    const box = await page.locator(selector).boundingBox()
+    const view = page.viewportSize()!
+    return (
+      box !== null &&
+      box.x >= 0 &&
+      box.y >= 0 &&
+      box.x + box.width <= view.width &&
+      box.y + box.height <= view.height
+    )
+  }
+
+  test('Login stays at the right of the bar, with no menu to open', async ({ page }) => {
+    await stubApi(page)
+    await page.goto('/')
+
+    const login = page.locator('.navbar-end a.nav-account')
+    await expect(login).toBeVisible()
+    expect(await onScreen(page, '.navbar-end a.nav-account')).toBe(true)
+
+    // At the right edge: nothing of the bar's content to its right but the toggler.
+    const box = (await login.boundingBox())!
+    expect(box.x + box.width).toBeGreaterThan(page.viewportSize()!.width * 0.6)
+    await expectBesideTheShopName(page)
+
+    await login.click()
+    await expect(page).toHaveURL(/\/login$/)
+  })
+
+  test('the cart and WhatsApp float in the corner however far the page scrolls', async ({
+    page,
+  }) => {
+    await stubApi(page)
+    await page.goto('/')
+    await page.getByText('Dipirona 500mg').waitFor()
+
+    await page
+      .getByRole('button', { name: /adicionar/i })
+      .first()
+      .click()
+    // Instant: Bootstrap makes scrolling smooth, and a measurement taken mid-way
+    // found the footer still below the fold.
+    await page.evaluate(() =>
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }),
+    )
+
+    for (const button of ['.floating-actions a.cart-float', '.floating-actions a.whatsapp-float']) {
+      await expect(page.locator(button)).toBeVisible()
+      expect(await onScreen(page, button), `${button} on screen`).toBe(true)
+    }
+    await expect(page.locator('.cart-float .floating-count')).toHaveText('1')
+
+    // At the very bottom the footer's links still take a tap, not the buttons.
+    // Measured inside the page, in the same coordinates elementFromPoint uses.
+    const footer = await page.evaluate(() => {
+      const link = [...document.querySelectorAll('footer a')].find(
+        (a) => a.textContent?.trim() === 'Privacidade',
+      )!
+      const r = link.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+
+      return {
+        taken: hit?.closest('a') === link,
+        linkAt: [Math.round(r.x), Math.round(r.y)],
+        under: hit ? `${hit.tagName}.${hit.className}` : null,
+        scrollY: window.scrollY,
+        viewport: window.innerHeight,
+        pageHeight: document.documentElement.scrollHeight,
+      }
+    })
+    expect(footer.taken, JSON.stringify(footer)).toBe(true)
+
+    await page.locator('.cart-float').click()
+    await expect(page).toHaveURL(/\/cart$/)
+  })
+
+  test('the menu links are separate boxes, each big enough to tap', async ({ page, isMobile }) => {
+    await stubApi(page)
+    await page.goto('/')
+    await openMenuOnAPhone(page, isMobile)
+
+    const boxes = await Promise.all(
+      (await page.locator('#navbarSupportedContent .nav-link').all()).map((link) =>
+        link.boundingBox(),
+      ),
+    )
+    expect(boxes).toHaveLength(3)
+
+    for (const box of boxes) expect(box!.height).toBeGreaterThanOrEqual(44)
+
+    // A gap between every pair, across on a desktop and down on a phone.
+    for (let i = 1; i < boxes.length; i++) {
+      expect(gapBetween(boxes[i - 1]!, boxes[i]!, isMobile)).toBeGreaterThanOrEqual(4)
+    }
+  })
+
+  test('a long shop name gives way to the Login button', async ({ page }) => {
+    await stubApi(page, {
+      storeName: 'Farmácia e Drogaria Popular do Centro de Santa Terezinha de Itaipu',
+    })
+    await page.goto('/')
+    await page.getByText('Dipirona 500mg').waitFor()
+
+    expect(await onScreen(page, '.navbar-end a.nav-account')).toBe(true)
+    await expectBesideTheShopName(page)
+    await expectToFitTheScreen(page)
+  })
+
+  test('the floating buttons stay off the admin screens', async ({ page }) => {
+    await stubApi(page)
+    await stubAdmin(page)
+
+    await page.goto('/admin')
+    await expect(page.getByText('Dipirona 500mg')).toBeVisible()
+
+    await expect(page.locator('.floating-actions')).toHaveCount(0)
+  })
+})
+
 test.describe('layout', () => {
   // Run in every project, desktop and phone: nothing should scroll sideways
   // on any of them, and on a phone it is the first thing that breaks.

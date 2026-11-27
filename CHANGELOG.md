@@ -43,6 +43,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   de "imagens ausentes" deixou de mandar reativar com uma imagem nova (a
   reativação nunca aceitou imagem).
 
+### Vitrine: navegação e botões flutuantes
+
+- **Os links da barra viraram caixas** com borda, ícone e 44 px de altura (o
+  tamanho de um toque sem acertar o vizinho); a página atual fica preenchida com
+  a cor da loja, e o contador do carrinho é invertido dentro dela.
+- **Botão de Login fixo no canto direito da barra**, fora do menu que recolhe:
+  no celular aparece sem abrir nada, ao lado do nome da loja (um nome longo é
+  cortado com reticências antes de empurrar o botão para outra linha). Com o
+  admin já autenticado, o botão vira "Administração" e leva direto ao painel.
+  O link do rodapé continua.
+- **Carrinho e WhatsApp flutuando no canto inferior direito**, sempre na tela
+  e respeitando a área segura do iPhone. O carrinho mostra quantos itens tem;
+  o WhatsApp só aparece se a loja tem número. Nenhum dos dois aparece nas telas
+  do admin. `FloatingActions.vue` substitui `WhatsappFloating.vue`, e o
+  contador vem de um só lugar (`useCartCount`), usado também pela barra.
+
 ### Corrigido
 
 - **Espera de 20–35 s antes do estado de erro** quando a API cai: o cliente
@@ -129,6 +145,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   Vite escutava só em `[::1]`, e o Firefox de vez em quando resolvia `localhost`
   para IPv4 e tinha a conexão recusada — um teste diferente falhando a cada
   rodada. As páginas são esperadas pelo conteúdo, não por `networkidle`.
+- O E2E roda sem abrir janelas (`--headed` ou `--ui` para assistir) e sem o
+  botão do Vue DevTools, que flutuava sobre o rodapé e foi o que um teste
+  encontrou ao tentar tocar no link "Privacidade".
 
 - Cobertura mínima de 95% em linhas, ramos e funções/métodos, nos dois lados:
   `npm run test:coverage` reprova abaixo disso no frontend, e

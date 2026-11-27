@@ -52,7 +52,11 @@ export default defineConfig({
     baseURL: appUrl,
 
     trace: 'on-first-retry',
-    headless: !!process.env.CI,
+
+    // No windows, here or on CI: five browsers opening and closing over the
+    // desktop for every run is noise. `npx playwright test --headed` (or
+    // `--ui`) shows them when watching is the point.
+    headless: true,
   },
 
   projects: [
@@ -99,7 +103,8 @@ export default defineConfig({
       command: `${process.env.CI ? 'npm run preview' : 'npm run dev'} -- --host 127.0.0.1 --port ${appPort} --strictPort`,
       url: appUrl,
       reuseExistingServer: !process.env.CI,
-      env: { VITE_DEV_API_TARGET: `http://127.0.0.1:${stubBackendPort}` },
+      // The tests see the app as a customer would: no Vue DevTools overlay.
+      env: { VITE_DEV_API_TARGET: `http://127.0.0.1:${stubBackendPort}`, VUE_DEVTOOLS: 'off' },
     },
   ],
 })

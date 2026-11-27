@@ -335,6 +335,15 @@ public class PromotionLifecycleTests
 
         Assert.Equal(1, media!.Page);
         Assert.Equal(24, media.PageSize);
+
+        // Both ends of the range: a page of nothing is as wrong as one of 500.
+        var empty = await admin.GetFromJsonAsync<PagedResultDto<MediaAssetDto>>(
+            "/api/v1/item-promotions/media-assets?pageSize=0");
+        var asked = await admin.GetFromJsonAsync<PagedResultDto<MediaAssetDto>>(
+            "/api/v1/item-promotions/media-assets?page=2&pageSize=5");
+
+        Assert.Equal(24, empty!.PageSize);
+        Assert.Equal((2, 5), (asked!.Page, asked.PageSize));
     }
 
     // ===============================
@@ -602,6 +611,38 @@ public class PromotionLifecycleTests
         // The refused upload left the promotion as it was.
         var kept = await admin.GetFromJsonAsync<ItemPromotionResponseDto>($"/api/v1/item-promotions/{live.Id}");
         Assert.Equal(live.ImageUrl, kept!.ImageUrl);
+    }
+
+    [SkippableFact]
+    public async Task ReplacingTheImage_OfARowFromBeforeTheMediaLibrary_RecordsThatThereWasNoAsset()
+    {
+        // A promotion saved before media assets existed points at its file by path
+        // alone until the backfill reaches it. Giving it new artwork has to work all
+        // the same, and the history has to say "from nothing", not invent an id.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var legacy = await TestData.CreatePromotionAsync(admin, TestData.Unique("Arte de antes"), image: TestData.UniquePng());
+        using (var seed = _fixture.Services.CreateScope())
+        {
+            await seed.ServiceProvider.GetRequiredService<AppDbContext>().ItemPromotions
+                .Where(p => p.Id == legacy.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.MediaAssetId, (int?)null));
+        }
+
+        var response = await admin.PutAsync($"/api/v1/item-promotions/{legacy.Id}/image", ImageForm(TestData.UniquePng()));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var scope = _fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var row = await db.ItemPromotions.SingleAsync(p => p.Id == legacy.Id);
+        var audit = await db.AuditLog
+            .Where(e => e.Action == "replace-image" && e.EntityId == legacy.Id)
+            .SingleAsync();
+
+        Assert.NotNull(row.MediaAssetId);
+        Assert.Contains($"\"from\":null,\"to\":{row.MediaAssetId}", audit.Changes);
     }
 
     [SkippableFact]

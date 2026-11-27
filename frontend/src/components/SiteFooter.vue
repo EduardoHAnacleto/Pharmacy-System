@@ -45,9 +45,8 @@
 
       <!-- PRIVACY, AND THE WAY IN FOR THE SHOPKEEPER -->
       <!--
-        Admin sign-in lives here rather than in the navigation bar: the one
-        person who needs it knows where the shop is, and a customer's menu has
-        better uses for a slot.
+        The navigation bar has its own Login button at the right edge; this one
+        stays where a shopkeeper used to find it.
       -->
       <p class="m-0 mt-3 small d-flex justify-content-center gap-3">
         <RouterLink to="/privacy" class="text-white-50">

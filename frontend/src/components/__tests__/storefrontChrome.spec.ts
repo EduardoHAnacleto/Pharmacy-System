@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import i18n from '@/i18n'
+import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -29,6 +30,7 @@ function router() {
       { path: '/contact', component: Blank },
       { path: '/privacy', component: PrivacyView },
       { path: '/login', component: Blank },
+      { path: '/admin', component: Blank },
     ],
   })
 }
@@ -90,6 +92,57 @@ describe('storefront chrome', () => {
     cart.addItem({ id: 2, name: 'B', price: 1, imageUrl: '' })
     await flushPromises()
     expect(wrapper.find('.cart-count').attributes('aria-label')).toBe('2 itens no carrinho')
+  })
+
+  it('keeps a Login button at the right of the bar, outside the collapsing menu', async () => {
+    const wrapper = await mountWithRouter(App)
+
+    const account = wrapper.find('.navbar-end a.nav-account')
+    expect(account.attributes('href')).toBe('/login')
+    expect(account.text()).toBe('Login')
+    // Not inside the menu a phone has to open first.
+    expect(wrapper.find('#navbarSupportedContent a.nav-account').exists()).toBe(false)
+  })
+
+  it('takes a shopkeeper already signed in straight to the admin', async () => {
+    Object.assign(useAuthStore(), { accessToken: 'token', username: 'admin', role: 'Admin' })
+
+    const wrapper = await mountWithRouter(App)
+    const account = wrapper.find('a.nav-account')
+
+    expect(account.attributes('href')).toBe('/admin')
+    expect(account.text()).toBe('Administração')
+  })
+
+  it('floats the cart and WhatsApp in the corner, the cart counting and spelling out its items', async () => {
+    Object.assign(useSettingsStore().settings, { whatsAppNumber: '5514999990000' })
+    const wrapper = await mountWithRouter(App)
+
+    const cart = wrapper.find('.floating-actions a.cart-float')
+    expect(cart.attributes('href')).toBe('/cart')
+    expect(cart.find('.floating-count').exists()).toBe(false)
+    expect(cart.text()).toBe('Carrinho de Compras')
+    expect(wrapper.find('.floating-actions a.whatsapp-float').attributes('href')).toMatch(
+      /^https:\/\/wa\.me\/5514999990000\?text=/,
+    )
+
+    const store = useCartStore()
+    store.addItem({ id: 1, name: 'A', price: 1, imageUrl: '' })
+    store.addItem({ id: 2, name: 'B', price: 1, imageUrl: '' })
+    await flushPromises()
+
+    // The badge is for the eye; a screen reader gets the sentence.
+    expect(cart.find('.floating-count').text()).toBe('2')
+    expect(cart.find('.floating-count').attributes('aria-hidden')).toBe('true')
+    expect(cart.find('.visually-hidden').text()).toBe('Carrinho de Compras, 2 itens no carrinho')
+  })
+
+  it('keeps the floating buttons off the admin screens', async () => {
+    // They would sit over the shopkeeper's forms, offering their own shop's cart.
+    Object.assign(useSettingsStore().settings, { whatsAppNumber: '5514999990000' })
+    const wrapper = await mountWithRouter(App, '/admin')
+
+    expect(wrapper.find('.floating-actions').exists()).toBe(false)
   })
 
   it('closes the phone menu once a page is chosen, however it was chosen', async () => {

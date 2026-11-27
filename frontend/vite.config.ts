@@ -11,9 +11,15 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 // works under `npm run dev`.
 const backendTarget = process.env.VITE_DEV_API_TARGET ?? 'http://localhost:5000'
 
+// Off when the end-to-end tests start the dev server (playwright.config.ts sets
+// it): the DevTools button floats over the bottom of every page, and a test
+// asking "can the visitor tap the footer's Privacy link?" found the DevTools
+// button there instead - an overlay no customer ever sees.
+const devTools = process.env.VUE_DEVTOOLS === 'off' ? [] : [vueDevTools()]
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [vue(), vueJsx(), vueDevTools()],
+  plugins: [vue(), vueJsx(), ...devTools],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
