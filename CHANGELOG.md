@@ -45,6 +45,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   ficava no navegador do cliente.
 - **A página de contato deixava um relógio rodando** depois de fechada, quando o
   visitante saía antes de a lista de feriados chegar.
+- **Uma imagem apagada do bucket não voltava quando reenviada.** O upload
+  reconhecia os mesmos bytes, reaproveitava o registro e devolvia o caminho do
+  arquivo que já não existia. Agora cada reaproveitamento confere se o arquivo
+  está lá; se não está, grava de novo com uma chave nova e move para ela todas
+  as promoções que usam a imagem.
 
 ### Testes
 

@@ -410,6 +410,62 @@ public class PromotionLifecycleTests
         Assert.False(restored!.ImageMissing);
     }
 
+    [SkippableFact]
+    public async Task UploadingTheSameArtworkAgain_RestoresAFileLostFromStorage()
+    {
+        // An object deleted from the bucket by hand leaves its row behind. Uploading
+        // the artwork again is the admin's way back, and it used to reuse the row
+        // and hand the new promotion the same dead path as the old ones.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var artwork = TestData.UniquePng();
+        var first = await TestData.CreatePromotionAsync(admin, TestData.Unique("Arte perdida"), image: artwork);
+        var duplicated = await admin.PostAsJsonAsync(
+            $"/api/v1/item-promotions/{first.Id}/duplicate",
+            new { dateStart = DateTime.UtcNow, dateEnd = DateTime.UtcNow.AddDays(7) });
+        var rerun = (await duplicated.Content.ReadFromJsonAsync<ItemPromotionResponseDto>())!;
+
+        string lostPath;
+        using (var scope = _fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var storage = scope.ServiceProvider.GetRequiredService<IPromotionImageStorage>();
+
+            lostPath = await db.ItemPromotions.Where(p => p.Id == first.Id).Select(p => p.ImagePath).SingleAsync();
+            await storage.DeleteAsync(lostPath);
+            Assert.False(await storage.ExistsAsync(lostPath));
+        }
+
+        var reuploaded = await TestData.CreatePromotionAsync(admin, TestData.Unique("Arte de volta"), image: artwork);
+
+        string restoredPath;
+        using (var scope = _fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var storage = scope.ServiceProvider.GetRequiredService<IPromotionImageStorage>();
+
+            var rows = await db.ItemPromotions
+                .Where(p => p.Id == first.Id || p.Id == rerun.Id || p.Id == reuploaded.Id)
+                .Include(p => p.MediaAsset)
+                .ToListAsync();
+
+            // Still one asset, now on a file that exists - and every promotion
+            // sharing it moved with it, not only the one just created.
+            var asset = Assert.Single(rows.Select(p => p.MediaAsset!).DistinctBy(a => a.Id));
+            restoredPath = asset.FilePath;
+
+            Assert.NotEqual(lostPath, restoredPath);
+            Assert.True(await storage.ExistsAsync(restoredPath));
+            Assert.False(asset.IsMissing);
+            Assert.All(rows, p => Assert.Equal(restoredPath, p.ImagePath));
+        }
+
+        // What the storefront is served, past the read cache.
+        var served = await admin.GetFromJsonAsync<ItemPromotionResponseDto>($"/api/v1/item-promotions/{first.Id}");
+        Assert.EndsWith(restoredPath, served!.ImageUrl);
+    }
+
     // ===============================
     // REFUSALS ELSEWHERE
     // ===============================

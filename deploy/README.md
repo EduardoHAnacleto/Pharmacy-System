@@ -203,6 +203,11 @@ compactado, enviado ao mesmo R2 (num prefixo `backups/` ou noutro bucket), e um
 snapshot semanal do volume EBS pelo *Data Lifecycle Manager*. Teste a
 restauração antes de precisar dela.
 
+**Uma imagem apagada do bucket** volta quando o mesmo arquivo é enviado de novo
+numa promoção nova (um rascunho serve): a API reconhece os bytes, grava o objeto
+outra vez com uma chave nova e move para ela todas as promoções que usavam a
+imagem. Na vitrine, a troca aparece em até ~1 minuto, o tempo do cache da borda.
+
 ---
 
 ## 6. Simular tudo isso na máquina
