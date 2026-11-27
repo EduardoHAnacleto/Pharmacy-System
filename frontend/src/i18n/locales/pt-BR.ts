@@ -219,6 +219,8 @@ export default {
     signIn: 'Entrar',
     signingIn: 'Entrando...',
     failed: 'Usuário ou senha incorretos.',
+    tooManyAttempts: 'Muitas tentativas. Tente novamente em alguns minutos.',
+    unavailable: 'Não foi possível entrar. Tente novamente.',
   },
 
   admin: {
@@ -260,6 +262,8 @@ export default {
     collectPostalCode: 'Pedir CEP no checkout',
     openingHours: 'Horário de funcionamento',
     addRange: 'Adicionar horário',
+    opensAt: 'Abertura ({day})',
+    closesAt: 'Fechamento ({day})',
     businessNumber: 'CNPJ',
     technicalManagerName: 'Farmacêutico(a) responsável',
     technicalManagerLicense: 'CRF',
@@ -327,5 +331,74 @@ export default {
     deleteCategory: 'Excluir',
     confirmDeleteCategory: 'Excluir a categoria "{name}"?',
     noCategories: 'Nenhuma categoria cadastrada',
+  },
+
+  insights: {
+    title: 'Insights',
+    back: 'Voltar para promoções',
+    from: 'De',
+    to: 'Até',
+    apply: 'Aplicar',
+    alertsTitle: 'Alertas operacionais',
+    funnelTitle: 'Funil',
+    funnelIntro:
+      'Visitas em cada etapa — não ações, então quem adiciona o mesmo item três vezes conta uma. Antes disso não havia visibilidade alguma: o pedido existia só como mensagem no celular.',
+    funnelCaveat:
+      'Uma visita que vê duas promoções conta duas vezes em "viram promoção", e quem volta em outro dia conta nos dois — a chave de sessão morre com a aba, o que é justamente o que permite medir sem identificar ninguém.',
+    funnel: {
+      views: 'Viram promoção',
+      addToCart: 'Adicionaram ao carrinho',
+      checkout: 'Iniciaram checkout',
+      whatsApp: 'Foram ao WhatsApp',
+      orders: 'Pedidos registrados',
+    },
+    salesTitle: 'Vendas',
+    salesIntro:
+      'Pedidos registrados sem nenhum dado pessoal — só itens, valores e tipo de entrega.',
+    orders: 'Pedidos',
+    revenue: 'Receita',
+    averageOrder: 'Ticket médio',
+    pickupDelivery: 'Retirada / Entrega',
+    performanceTitle: 'Desempenho por promoção',
+    performanceIntro:
+      'Muita visita com conversão baixa é o sinal que vale agir: o item é procurado, mas algo — preço ou foto — está impedindo. "Visitas" e "puseram no carrinho" contam visitas distintas, então a conversão compara coisas equivalentes; "qtd. vendida" conta unidades.',
+    columns: {
+      promotion: 'Promoção',
+      views: 'Visitas',
+      addToCart: 'Puseram no carrinho',
+      conversion: 'Conversão',
+      quantity: 'Qtd. vendida',
+      revenue: 'Receita',
+    },
+    reactivated: 'reativada',
+    noData: 'Sem dados no período',
+    exportTitle: 'Exportar',
+    exportIntro: 'CSV do período selecionado, para análise fora do sistema.',
+    downloading: 'Baixando...',
+    // One per dataset ExportService lists (backend/Services/ExportService.cs).
+    datasets: {
+      promotions: 'Promoções',
+      'promotion-performance': 'Desempenho por promoção',
+      'funnel-daily': 'Funil por dia',
+      orders: 'Pedidos',
+      'order-items': 'Itens dos pedidos',
+      'audit-log': 'Histórico de alterações',
+    },
+  },
+
+  // Fallbacks for when the API has no message of its own to show: it answered
+  // with something that is not one, or did not answer at all.
+  errors: {
+    loadSettings: 'Não foi possível carregar as configurações da loja.',
+    loadPromotions: 'Erro ao carregar promoções',
+    loadArchived: 'Erro ao carregar promoções arquivadas',
+    savePromotion: 'Erro ao salvar promoção',
+    updatePromotion: 'Erro ao atualizar promoção',
+    replaceImage: 'Erro ao trocar a imagem',
+    archivePromotion: 'Erro ao arquivar promoção',
+    reactivatePromotion: 'Erro ao reativar promoção',
+    duplicatePromotion: 'Erro ao duplicar promoção',
+    loadInsights: 'Erro ao carregar os insights.',
+    exportDataset: 'Erro ao exportar {dataset}.',
   },
 } as const

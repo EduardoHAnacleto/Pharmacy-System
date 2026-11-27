@@ -155,18 +155,19 @@ describe('useInfinitePromotions', () => {
     await first
   })
 
-  it('surfaces the error message and clears loading', async () => {
-    getActivePromotionsPaged.mockRejectedValue(new Error('Erro ao buscar promoções'))
+  it("reports a failure in the page's language, never the Error's own words, and clears loading", async () => {
+    // axios's message is English and technical; it is not what a visitor reads.
+    getActivePromotionsPaged.mockRejectedValue(new Error('Request failed with status code 500'))
 
     const { loadMore, error, loading } = useInfinitePromotions()
 
     await loadMore()
 
-    expect(error.value).toBe('Erro ao buscar promoções')
+    expect(error.value).toBe('Erro ao carregar promoções')
     expect(loading.value).toBe(false)
   })
 
-  it('falls back to a generic message for a non-Error rejection', async () => {
+  it('reports a rejection that is not even an Error the same way', async () => {
     getActivePromotionsPaged.mockRejectedValue('boom')
 
     const { loadMore, error } = useInfinitePromotions()

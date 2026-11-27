@@ -245,6 +245,7 @@ if (-not (Test-Path -LiteralPath $envFile)) {
         'STORE_TIME_ZONE=America/Sao_Paulo',
         'STORE_LOGO_URL=/logoFarma.jpg',
         'STORE_WHATSAPP_NUMBER=',
+        'ENABLED_LOCALES=',
         '',
         'ANALYTICS_RAW_RETENTION_DAYS=90',
         'OTLP_ENDPOINT=',

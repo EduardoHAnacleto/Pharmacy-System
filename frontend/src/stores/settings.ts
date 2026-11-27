@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { setLocale } from '@/i18n'
+import i18n, { setEnabledLocales, setLocale } from '@/i18n'
 import { getStoreSettings, updateStoreSettings } from '@/services/storeSettingsService'
 import { brandVariables } from '@/utils/brandPalette'
 import { retryDelay } from '@/utils/retryDelays'
@@ -136,9 +136,9 @@ export const useSettingsStore = defineStore('settings', {
 
         // Here rather than in main.ts, so a retry that succeeds switches the
         // language too, not only the first load.
-        setLocale(this.settings.locale)
+        this.applyLanguage()
       } catch {
-        this.error = 'Não foi possível carregar as configurações da loja.'
+        this.error = i18n.global.t('errors.loadSettings')
         this.scheduleRetry()
       } finally {
         this.loaded = true
@@ -169,6 +169,15 @@ export const useSettingsStore = defineStore('settings', {
     async save(update: StoreSettingsUpdate) {
       this.settings = await updateStoreSettings(update)
       this.applyBranding()
+      // A shopkeeper who changes the language sees it change on save, not on
+      // the next visit.
+      this.applyLanguage()
+    },
+
+    /** The deployment's languages first, so the shop's own resolves among them. */
+    applyLanguage() {
+      setEnabledLocales(this.settings.enabledLocales)
+      setLocale(this.settings.locale)
     },
 
     /**

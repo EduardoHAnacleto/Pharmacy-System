@@ -125,6 +125,9 @@ services:
       Store__Locale: pt-BR
       Store__CountryCode: BR
       Store__TimeZone: America/Sao_Paulo
+      # ENABLED_LOCALES in .env.cloudsim: comma-separated, first one the
+      # default; empty enables every language.
+      Localization__EnabledLocales: ${ENABLED_LOCALES:-}
       DOTNET_gcServer: "0"
     ports:
       - "127.0.0.1:${SIM_API_PORT:-5101}:80"

@@ -217,6 +217,8 @@ export default {
     signIn: 'Sign in',
     signingIn: 'Signing in...',
     failed: 'Incorrect username or password.',
+    tooManyAttempts: 'Too many attempts. Try again in a few minutes.',
+    unavailable: 'Could not sign in. Please try again.',
   },
 
   admin: {
@@ -258,6 +260,8 @@ export default {
     collectPostalCode: 'Ask for a postcode at checkout',
     openingHours: 'Opening hours',
     addRange: 'Add hours',
+    opensAt: 'Opens ({day})',
+    closesAt: 'Closes ({day})',
     businessNumber: 'Company number',
     technicalManagerName: 'Responsible pharmacist',
     technicalManagerLicense: 'Registration number',
@@ -325,5 +329,74 @@ export default {
     deleteCategory: 'Delete',
     confirmDeleteCategory: 'Delete the category "{name}"?',
     noCategories: 'No categories yet',
+  },
+
+  insights: {
+    title: 'Insights',
+    back: 'Back to offers',
+    from: 'From',
+    to: 'To',
+    apply: 'Apply',
+    alertsTitle: 'Operational alerts',
+    funnelTitle: 'Funnel',
+    funnelIntro:
+      'Visits at each step, not actions, so someone who adds the same item three times counts once. Before this there was no visibility at all: an order existed only as a message on a phone.',
+    funnelCaveat:
+      'A visit that sees two offers counts twice in "saw an offer", and someone who comes back on another day counts on both — the session key dies with the tab, which is exactly what lets us measure without identifying anyone.',
+    funnel: {
+      views: 'Saw an offer',
+      addToCart: 'Added to cart',
+      checkout: 'Started checkout',
+      whatsApp: 'Went to WhatsApp',
+      orders: 'Orders recorded',
+    },
+    salesTitle: 'Sales',
+    salesIntro:
+      'Orders recorded without any personal data — only items, amounts and how they were fulfilled.',
+    orders: 'Orders',
+    revenue: 'Revenue',
+    averageOrder: 'Average order',
+    pickupDelivery: 'Pick-up / Delivery',
+    performanceTitle: 'Performance by offer',
+    performanceIntro:
+      'Many visits with low conversion is the signal worth acting on: people look for the item, but something — price or photo — holds them back. "Visits" and "added to cart" count distinct visits, so conversion compares like with like; "qty sold" counts units.',
+    columns: {
+      promotion: 'Offer',
+      views: 'Visits',
+      addToCart: 'Added to cart',
+      conversion: 'Conversion',
+      quantity: 'Qty sold',
+      revenue: 'Revenue',
+    },
+    reactivated: 'reactivated',
+    noData: 'No data for this period',
+    exportTitle: 'Export',
+    exportIntro: 'CSV of the selected period, for analysis outside the system.',
+    downloading: 'Downloading...',
+    // One per dataset ExportService lists (backend/Services/ExportService.cs).
+    datasets: {
+      promotions: 'Offers',
+      'promotion-performance': 'Performance by offer',
+      'funnel-daily': 'Funnel by day',
+      orders: 'Orders',
+      'order-items': 'Order items',
+      'audit-log': 'Change history',
+    },
+  },
+
+  // Fallbacks for when the API has no message of its own to show: it answered
+  // with something that is not one, or did not answer at all.
+  errors: {
+    loadSettings: 'Could not load the shop settings.',
+    loadPromotions: 'Could not load the offers',
+    loadArchived: 'Could not load the archived offers',
+    savePromotion: 'Could not save the offer',
+    updatePromotion: 'Could not update the offer',
+    replaceImage: 'Could not change the image',
+    archivePromotion: 'Could not archive the offer',
+    reactivatePromotion: 'Could not reactivate the offer',
+    duplicatePromotion: 'Could not duplicate the offer',
+    loadInsights: 'Could not load the insights.',
+    exportDataset: 'Could not export {dataset}.',
   },
 } as const

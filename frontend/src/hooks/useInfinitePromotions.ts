@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import i18n from '@/i18n'
 import type { ItemPromotion } from '@/types/itemPromotion'
 import { getActivePromotionsPaged, type PromotionFilter } from '@/services/itemPromotionService'
 
@@ -59,14 +60,12 @@ export function useInfinitePromotions() {
       totalItems.value = result.totalItems
       hasMore.value = result.hasMore
       page.value++
-    } catch (err: unknown) {
+    } catch {
       if (mine !== generation) return
 
-      if (err instanceof Error) {
-        error.value = err.message
-      } else {
-        error.value = 'Erro ao carregar promoções'
-      }
+      // Translated, never the Error's own message: that is axios's English,
+      // and a page that ever prints this should not print that.
+      error.value = i18n.global.t('errors.loadPromotions')
     } finally {
       // Only the current request owns the flag. A superseded one clearing it
       // would unlock a second concurrent fetch for the set that replaced it.

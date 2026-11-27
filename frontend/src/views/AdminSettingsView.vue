@@ -171,9 +171,14 @@
 
             <div class="col-md-3">
               <label class="form-label" for="locale">{{ t('admin.locale') }}</label>
+              <!--
+                Only the languages this deployment enables (ENABLED_LOCALES in
+                the API's .env), each named in itself: "English (New Zealand)"
+                is findable by someone who cannot read Portuguese.
+              -->
               <select id="locale" v-model="form.locale" class="form-select">
-                <option v-for="option in SUPPORTED_LOCALES" :key="option" :value="option">
-                  {{ option }}
+                <option v-for="option in enabledLocales" :key="option" :value="option">
+                  {{ localeName(option) }}
                 </option>
               </select>
             </div>
@@ -294,7 +299,7 @@
                     type="time"
                     class="form-control form-control-sm"
                     style="max-width: 8rem"
-                    :aria-label="`${t('weekday.' + weekday)} ${t('contact.open')}`"
+                    :aria-label="t('admin.opensAt', { day: t('weekday.' + weekday) })"
                   />
                   <span>–</span>
                   <input
@@ -302,7 +307,7 @@
                     type="time"
                     class="form-control form-control-sm"
                     style="max-width: 8rem"
-                    :aria-label="`${t('weekday.' + weekday)} ${t('contact.closed')}`"
+                    :aria-label="t('admin.closesAt', { day: t('weekday.' + weekday) })"
                   />
                   <button
                     type="button"
@@ -389,10 +394,11 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings'
-import { SUPPORTED_LOCALES } from '@/i18n'
+import { enabledLocales, localeName } from '@/i18n'
+import { apiError } from '@/services/api'
 import type { OpeningRange, StoreSettings } from '@/types/storeSettings'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const settings = useSettingsStore()
 
 const weekdays = [1, 2, 3, 4, 5, 6, 7]
@@ -498,15 +504,20 @@ async function save() {
   }
 }
 
-/** Surfaces the API's own validation message, which names the offending field. */
+/**
+ * The API's own reason, in the page's language, after the label of the field
+ * it is about: "Nome da loja: Use no máximo 100 caracteres." The API's
+ * validation messages leave the field out - .NET would name it in English
+ * PascalCase - and key it instead: StoreName, OpeningHours[1][0].Open.
+ */
 function messageFor(err: unknown): string {
-  const response = (err as { response?: { data?: unknown } }).response
+  const error = apiError(err)
+  if (!error) return t('admin.saveFailed')
 
-  if (typeof response?.data === 'string' && response.data.length > 0) {
-    return response.data
-  }
+  const field = error.field?.replace(/^\$\./, '').split(/[.[]/)[0] ?? ''
+  const key = `admin.${field.charAt(0).toLowerCase()}${field.slice(1)}`
 
-  return t('admin.saveFailed')
+  return field && te(key) ? `${t(key)}: ${error.message}` : error.message
 }
 
 function clone(value: StoreSettings): StoreSettings {

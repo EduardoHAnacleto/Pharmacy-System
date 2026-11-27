@@ -190,7 +190,17 @@ async function stubAdmin(page: Page) {
     }),
   )
   await page.route('**/api/v1/exports', (route) =>
-    route.fulfill({ json: ['promotions', 'orders', 'order-items', 'audit-log'] }),
+    // Every dataset the API offers (backend/Services/ExportService.cs).
+    route.fulfill({
+      json: [
+        'promotions',
+        'promotion-performance',
+        'funnel-daily',
+        'orders',
+        'order-items',
+        'audit-log',
+      ],
+    }),
   )
 }
 

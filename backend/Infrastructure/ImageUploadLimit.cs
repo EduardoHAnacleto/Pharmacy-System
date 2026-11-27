@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Storefront.Api.Options;
 
@@ -25,17 +26,16 @@ namespace Storefront.Api.Infrastructure
     {
         private const double BytesPerMegabyte = 1024 * 1024;
 
-        private static readonly CultureInfo Portuguese = CultureInfo.GetCultureInfo("pt-BR");
-
         public async Task OnResourceExecutionAsync(
             ResourceExecutingContext context, ResourceExecutionDelegate next)
         {
             var http = context.HttpContext;
             var limits = http.RequestServices.GetRequiredService<IOptions<UploadOptions>>().Value;
+            var localizer = http.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
 
             if (http.Request.ContentLength > limits.MaxRequestBytes)
             {
-                context.Result = TooLarge(limits, fileBytes: null);
+                context.Result = TooLarge(localizer, limits, fileBytes: null);
                 return;
             }
 
@@ -54,7 +54,7 @@ namespace Storefront.Api.Infrastructure
                 }
                 catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
                 {
-                    context.Result = TooLarge(limits, fileBytes: null);
+                    context.Result = TooLarge(localizer, limits, fileBytes: null);
                     return;
                 }
                 catch (Exception ex) when (ex is InvalidDataException or IOException)
@@ -62,14 +62,15 @@ namespace Storefront.Api.Infrastructure
                     // A malformed or truncated form. Model binding, which read it
                     // before this filter existed, answers these two with a 400;
                     // reading it first must not turn them into a 500.
-                    context.Result = new BadRequestObjectResult("O formulário enviado não pôde ser lido.");
+                    context.Result = new BadRequestObjectResult(
+                        localizer["O formulário enviado não pôde ser lido."].Value);
                     return;
                 }
 
                 var oversized = form.Files.FirstOrDefault(f => f.Length > limits.MaxFileSizeBytes);
                 if (oversized != null)
                 {
-                    context.Result = TooLarge(limits, oversized.Length);
+                    context.Result = TooLarge(localizer, limits, oversized.Length);
                     return;
                 }
             }
@@ -77,16 +78,24 @@ namespace Storefront.Api.Infrastructure
             await next();
         }
 
-        private static ObjectResult TooLarge(UploadOptions limits, long? fileBytes)
+        private static ObjectResult TooLarge(
+            IStringLocalizer<SharedResource> localizer, UploadOptions limits, long? fileBytes)
         {
-            var limit = (limits.MaxFileSizeBytes / BytesPerMegabyte).ToString("0.#", Portuguese);
+            // Sizes written the way the message's own language writes them: 5,1 in
+            // Portuguese, 5.1 in English. The request's UI culture is that language
+            // (UseRequestLanguage); its CurrentCulture stays invariant on purpose.
+            var language = CultureInfo.CurrentUICulture;
+            var limit = (limits.MaxFileSizeBytes / BytesPerMegabyte).ToString("0.#", language);
 
             // Rounded up: a file one byte over 5 MB must not be reported as "5 MB".
             var message = fileBytes is long bytes
-                ? $"A imagem tem {(Math.Ceiling(bytes * 10 / BytesPerMegabyte) / 10).ToString("0.#", Portuguese)} MB; o limite é {limit} MB."
-                : $"O envio passa do limite de {limit} MB por imagem.";
+                ? localizer[
+                    "A imagem tem {0} MB; o limite é {1} MB.",
+                    (Math.Ceiling(bytes * 10 / BytesPerMegabyte) / 10).ToString("0.#", language),
+                    limit]
+                : localizer["O envio passa do limite de {0} MB por imagem.", limit];
 
-            return new ObjectResult(message) { StatusCode = StatusCodes.Status413PayloadTooLarge };
+            return new ObjectResult(message.Value) { StatusCode = StatusCodes.Status413PayloadTooLarge };
         }
     }
 }

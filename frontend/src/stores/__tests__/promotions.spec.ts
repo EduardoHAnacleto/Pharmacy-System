@@ -77,8 +77,9 @@ describe('promotions store (admin)', () => {
     await store.loadPromotions()
     expect(store.error).toBe('Status inválido.')
 
+    // An empty body is no message: the fallback, not axios's "Request failed".
     await store.loadArchived()
-    expect(store.error).toBe('Request failed')
+    expect(store.error).toBe('Erro ao carregar promoções arquivadas')
 
     await store.loadPromotions()
     expect(store.error).toBe('Erro ao carregar promoções')
@@ -180,9 +181,11 @@ describe('promotions store (admin)', () => {
     expect(await store.replaceImage(1, image)).toBe(false)
     expect(store.error).toContain('Formato de imagem')
 
+    // A timeout has no message from the API: the shopkeeper reads the fallback,
+    // not axios's "timeout of 120000ms exceeded".
     put.mockRejectedValueOnce(new Error('timeout of 120000ms exceeded'))
     expect(await store.replaceImage(1, image)).toBe(false)
-    expect(store.error).toBe('timeout of 120000ms exceeded')
+    expect(store.error).toBe('Erro ao trocar a imagem')
   })
 
   it('reports each refused write', async () => {

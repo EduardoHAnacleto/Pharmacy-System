@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import api, { UPLOAD_TIMEOUT_MS } from '@/services/api'
+import i18n from '@/i18n'
+import api, { apiError, UPLOAD_TIMEOUT_MS } from '@/services/api'
 import type { ItemPromotion, PromotionStatus } from '@/types/itemPromotion'
 import type { PagedResult } from '@/types/pagedResult'
 
@@ -50,15 +51,17 @@ export interface ReactivatePayload {
   publish: boolean
 }
 
-function describeError(err: unknown, fallback: string): string {
-  if (typeof err === 'object' && err !== null && 'response' in err) {
-    const response = (err as { response?: { data?: unknown } }).response
-    if (typeof response?.data === 'string' && response.data.length > 0) {
-      return response.data
-    }
-  }
-
-  return err instanceof Error ? err.message : fallback
+/**
+ * The API's own sentence when it sent one - written for the shopkeeper, in the
+ * page's language (see Accept-Language in services/api.ts) - and the given
+ * fallback, translated, otherwise.
+ *
+ * Never the Error's own message. That was axios talking - "Request failed with
+ * status code 500", "timeout of 120000ms exceeded" - in English, on a
+ * Portuguese admin screen, to someone with no use for a status code.
+ */
+function describeError(err: unknown, fallbackKey: string): string {
+  return apiError(err)?.message ?? i18n.global.t(fallbackKey)
 }
 
 export const usePromotionsStore = defineStore('promotions', {
@@ -88,7 +91,7 @@ export const usePromotionsStore = defineStore('promotions', {
         const { data } = await api.get<ItemPromotion[]>('/item-promotions/all')
         this.promotions = data
       } catch (err: unknown) {
-        this.error = describeError(err, 'Erro ao carregar promoções')
+        this.error = describeError(err, 'errors.loadPromotions')
       } finally {
         this.loading = false
       }
@@ -107,7 +110,7 @@ export const usePromotionsStore = defineStore('promotions', {
         })
         this.archived = data.items
       } catch (err: unknown) {
-        this.error = describeError(err, 'Erro ao carregar promoções arquivadas')
+        this.error = describeError(err, 'errors.loadArchived')
       }
     },
 
@@ -159,7 +162,7 @@ export const usePromotionsStore = defineStore('promotions', {
         this.promotions.unshift(data)
         return true
       } catch (err: unknown) {
-        this.error = describeError(err, 'Erro ao salvar promoção')
+        this.error = describeError(err, 'errors.savePromotion')
         return false
       }
     },
@@ -179,7 +182,7 @@ export const usePromotionsStore = defineStore('promotions', {
 
         return true
       } catch (err: unknown) {
-        this.error = describeError(err, 'Erro ao atualizar promoção')
+        this.error = describeError(err, 'errors.updatePromotion')
         return false
       }
     },
@@ -210,7 +213,7 @@ export const usePromotionsStore = defineStore('promotions', {
 
         return true
       } catch (err: unknown) {
-        this.error = describeError(err, 'Erro ao trocar a imagem')
+        this.error = describeError(err, 'errors.replaceImage')
         return false
       }
     },
@@ -230,7 +233,7 @@ export const usePromotionsStore = defineStore('promotions', {
         this.promotions = this.promotions.filter((p) => p.id !== id)
         return true
       } catch (err: unknown) {
-        this.error = describeError(err, 'Erro ao arquivar promoção')
+        this.error = describeError(err, 'errors.archivePromotion')
         return false
       }
     },
@@ -249,7 +252,7 @@ export const usePromotionsStore = defineStore('promotions', {
         this.promotions.unshift(data)
         return true
       } catch (err: unknown) {
-        this.error = describeError(err, 'Erro ao reativar promoção')
+        this.error = describeError(err, 'errors.reactivatePromotion')
         return false
       }
     },
@@ -271,7 +274,7 @@ export const usePromotionsStore = defineStore('promotions', {
         this.promotions.unshift(data)
         return true
       } catch (err: unknown) {
-        this.error = describeError(err, 'Erro ao duplicar promoção')
+        this.error = describeError(err, 'errors.duplicatePromotion')
         return false
       }
     },

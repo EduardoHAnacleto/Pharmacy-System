@@ -14,7 +14,9 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
 using Storefront.Api.Data;
+using Storefront.Api;
 using Storefront.Api.Infrastructure;
+using Storefront.Api.Localization;
 using Storefront.Api.Options;
 using Storefront.Api.Services;
 
@@ -120,6 +122,10 @@ if (uploadOptions.MaxFileSizeBytes <= 0)
         $"Uploads:MaxFileSizeBytes must be positive, not {uploadOptions.MaxFileSizeBytes}.");
 }
 
+// The languages this deployment offers: ENABLED_LOCALES in .env. Throws, with
+// the reason, on one there are no translations for. See EnabledLanguages.
+var languages = EnabledLanguages.FromSetting(builder.Configuration[EnabledLanguages.SettingName]);
+
 // Comma-separated list, e.g. "https://shop.example.com,http://localhost:5173".
 var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -149,9 +155,22 @@ builder.Services.Configure<EdgeCacheOptions>(
 builder.Services.Configure<UploadOptions>(
     builder.Configuration.GetSection(UploadOptions.SectionName));
 
+// Messages for people - a refused upload, an invalid setting - in the language
+// of the request (UseRequestLanguage below). The Portuguese sentence is the key;
+// see SharedResource.
+builder.Services.AddSingleton(languages);
+builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
+
 // text/plain JSON, only where an endpoint opts in - see TextPlainJson.cs.
 builder.Services.AddControllers(options =>
-    options.InputFormatters.Add(new TextPlainJsonInputFormatter()));
+    {
+        options.InputFormatters.Add(new TextPlainJsonInputFormatter());
+        // A translatable sentence for every attribute written without one.
+        options.ModelMetadataDetailsProviders.Add(new DefaultValidationMessages());
+    })
+    // The validation attributes' ErrorMessages, looked up like every other message.
+    .AddDataAnnotationsLocalization(options =>
+        options.DataAnnotationLocalizerProvider = (_, factory) => factory.Create(typeof(SharedResource)));
 
 // No request needs more than the largest image and the form around it. The
 // upload endpoints answer an oversized one themselves, with the reason
@@ -449,6 +468,10 @@ app.UseRequestLocalization(new RequestLocalizationOptions
     SupportedUICultures = [CultureInfo.InvariantCulture],
     RequestCultureProviders = [],
 });
+
+// The one thing a client may choose: the language of the messages it reads.
+// The UI culture only - the culture above, which parses prices, stays put.
+app.UseRequestLanguage(languages);
 
 app.UseRouting();
 app.UseCors("FrontendPolicy");

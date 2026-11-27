@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import axios from 'axios'
+import i18n from '@/i18n'
 import api from '@/services/api'
 import type { AuthResult } from '@/types/auth'
 
@@ -66,14 +67,14 @@ export const useAuthStore = defineStore('auth', {
 
         if (axios.isAxiosError(err)) {
           if (err.response?.status === 429) {
-            return 'Muitas tentativas. Tente novamente em alguns minutos.'
+            return i18n.global.t('auth.tooManyAttempts')
           }
           if (err.response?.status === 401) {
-            return 'Usuário ou senha incorretos.'
+            return i18n.global.t('auth.failed')
           }
         }
 
-        return 'Não foi possível entrar. Tente novamente.'
+        return i18n.global.t('auth.unavailable')
       }
     },
 

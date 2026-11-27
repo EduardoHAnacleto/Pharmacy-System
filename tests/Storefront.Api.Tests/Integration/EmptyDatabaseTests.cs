@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Storefront.Api.Data;
 using Storefront.Api.DTOs.Store;
+using Storefront.Api.Localization;
 using Storefront.Api.Services;
 using Xunit;
 
@@ -122,7 +124,11 @@ public class EmptyDatabaseTests
             new MemoryVersionedCache(),
             new AuditLogger(db, NullLogger<AuditLogger>.Instance),
             configuration,
-            NullLogger<StoreSettingsService>.Instance);
+            NullLogger<StoreSettingsService>.Instance,
+            EnabledLanguages.FromSetting(null),
+            new StringLocalizer<SharedResource>(new ResourceManagerStringLocalizerFactory(
+                Microsoft.Extensions.Options.Options.Create(new LocalizationOptions { ResourcesPath = "Resources" }),
+                NullLoggerFactory.Instance)));
     }
 
     [SkippableFact]

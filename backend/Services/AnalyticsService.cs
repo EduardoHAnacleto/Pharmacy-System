@@ -1,4 +1,6 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Storefront.Api.Data;
 using Storefront.Api.DTOs.Analytics;
 using Storefront.Api.Models;
@@ -26,8 +28,13 @@ namespace Storefront.Api.Services
     public class AnalyticsService : IAnalyticsService
     {
         private readonly AppDbContext _context;
+        private readonly IStringLocalizer<SharedResource> _localizer;
 
-        public AnalyticsService(AppDbContext context) => _context = context;
+        public AnalyticsService(AppDbContext context, IStringLocalizer<SharedResource> localizer)
+        {
+            _context = context;
+            _localizer = localizer;
+        }
 
         /// <summary>
         /// One day's counts for an event type and promotion — the shape of an
@@ -338,7 +345,8 @@ namespace Storefront.Api.Services
             {
                 Kind = "expiring",
                 PromotionId = p.Id,
-                Message = $"\"{p.Name}\" termina em {p.DateEnd:dd/MM}.",
+                Message = _localizer[
+                    "\"{0}\" termina em {1}.", p.Name, p.DateEnd.ToString("dd/MM", CultureInfo.InvariantCulture)],
             }));
 
             var expiredButLive = await _context.ItemPromotions
@@ -351,7 +359,7 @@ namespace Storefront.Api.Services
             {
                 Kind = "expired-still-active",
                 PromotionId = p.Id,
-                Message = $"\"{p.Name}\" já passou da data final e continua marcada como ativa.",
+                Message = _localizer["\"{0}\" já passou da data final e continua marcada como ativa.", p.Name],
             }));
 
             // Promotional price at or above the original: accepted on create only
@@ -367,7 +375,7 @@ namespace Storefront.Api.Services
             {
                 Kind = "price-not-a-discount",
                 PromotionId = p.Id,
-                Message = $"\"{p.Name}\" tem preço promocional maior ou igual ao original.",
+                Message = _localizer["\"{0}\" tem preço promocional maior ou igual ao original.", p.Name],
             }));
 
             var missingImages = await _context.ItemPromotions
@@ -379,7 +387,7 @@ namespace Storefront.Api.Services
                 alerts.Add(new OperationalAlertDto
                 {
                     Kind = "missing-image",
-                    Message = $"{missingImages} promoção(ões) sem arquivo de imagem no disco.",
+                    Message = _localizer["{0} promoção(ões) sem arquivo de imagem no disco.", missingImages],
                 });
             }
 

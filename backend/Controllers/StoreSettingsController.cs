@@ -44,9 +44,10 @@ namespace Storefront.Api.Controllers
         public async Task<ActionResult<StoreSettingsDto>> Update(
             [FromBody] StoreSettingsUpdateDto dto, CancellationToken ct)
         {
-            // Annotations cover shape; this covers coherence — an unknown time zone,
-            // a shop with neither delivery nor pickup, an inverted opening range.
-            var error = StoreSettingsService.Validate(dto);
+            // Annotations cover shape; this covers coherence — a language this
+            // deployment does not offer, an unknown time zone, a shop with neither
+            // delivery nor pickup, an inverted opening range.
+            var error = _settings.Validate(dto);
 
             if (error != null)
                 return BadRequest(error);

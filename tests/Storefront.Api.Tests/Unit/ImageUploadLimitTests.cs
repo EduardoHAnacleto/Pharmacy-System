@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
@@ -23,6 +24,8 @@ public class ImageUploadLimitTests
     {
         var services = new ServiceCollection()
             .AddSingleton(Microsoft.Extensions.Options.Options.Create(new UploadOptions()))
+            .AddLogging()
+            .AddLocalization(options => options.ResourcesPath = "Resources")
             .BuildServiceProvider();
 
         var http = new DefaultHttpContext { RequestServices = services };
@@ -35,15 +38,28 @@ public class ImageUploadLimitTests
         return (new ResourceExecutingContext(action, [], []), http);
     }
 
-    private static async Task<bool> RunAsync(ResourceExecutingContext context)
+    /// <summary>
+    /// Runs the filter in a language, as UseRequestLanguage would have set it
+    /// from the request's Accept-Language.
+    /// </summary>
+    private static async Task<bool> RunAsync(ResourceExecutingContext context, string language = "pt-BR")
     {
         var reached = false;
+        var previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
 
-        await new ImageUploadLimitAttribute().OnResourceExecutionAsync(context, () =>
+        try
         {
-            reached = true;
-            return Task.FromResult<ResourceExecutedContext>(null!);
-        });
+            await new ImageUploadLimitAttribute().OnResourceExecutionAsync(context, () =>
+            {
+                reached = true;
+                return Task.FromResult<ResourceExecutedContext>(null!);
+            });
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
 
         return reached;
     }
@@ -79,6 +95,29 @@ public class ImageUploadLimitTests
 
         var result = Assert.IsType<BadRequestObjectResult>(context.Result);
         Assert.Equal("O formulário enviado não pôde ser lido.", result.Value);
+    }
+
+    [Fact]
+    public async Task TheRefusal_IsInTheRequestsLanguage_NumbersIncluded()
+    {
+        // 5.1 rather than 5,1: the number is written the way the sentence's own
+        // language writes it.
+        var (overLimit, _) = Request(
+            new FailingStream(new BadHttpRequestException("Request body too large.", StatusCodes.Status413PayloadTooLarge)),
+            "multipart/form-data; boundary=b",
+            length: null);
+        var (unreadable, _) = Request(
+            new MemoryStream("not a multipart body"u8.ToArray()), "multipart/form-data; boundary=b", length: 20);
+
+        await RunAsync(overLimit, "en-NZ");
+        await RunAsync(unreadable, "en-NZ");
+
+        Assert.Equal(
+            "The upload is over the 5 MB limit per image.",
+            Assert.IsType<ObjectResult>(overLimit.Result).Value);
+        Assert.Equal(
+            "The form sent could not be read.",
+            Assert.IsType<BadRequestObjectResult>(unreadable.Result).Value);
     }
 
     [Fact]

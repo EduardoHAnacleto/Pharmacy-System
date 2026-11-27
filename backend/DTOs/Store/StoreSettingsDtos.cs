@@ -44,7 +44,20 @@ namespace Storefront.Api.DTOs.Store
         public string? FacebookUrl { get; set; }
 
         public string Currency { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The shop's language: always one of <see cref="EnabledLocales"/> - a
+        /// stored one that has since been disabled reads as the default.
+        /// </summary>
         public string Locale { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The languages this deployment offers, the first one its default:
+        /// <c>ENABLED_LOCALES</c> in .env. Read-only - it is whoever runs the API
+        /// who chooses them; the admin picks <see cref="Locale"/> among them.
+        /// </summary>
+        public IReadOnlyList<string> EnabledLocales { get; set; } = [];
+
         public bool DeliveryEnabled { get; set; }
         public bool PickupEnabled { get; set; }
         public decimal DeliveryFee { get; set; }

@@ -72,7 +72,7 @@ function reports() {
   service.getAlerts.mockResolvedValue([
     { kind: 'expiring', promotionId: 1, message: '"Dipirona" termina em 30/11.' },
   ])
-  service.listExportDatasets.mockResolvedValue(['orders', 'promotions'])
+  service.listExportDatasets.mockResolvedValue(['orders', 'promotions', 'stock-levels'])
 }
 
 describe('InsightsView', () => {
@@ -92,9 +92,11 @@ describe('InsightsView', () => {
     expect(text).toContain('"Dipirona" termina em 30/11.')
     // A reactivated promotion is marked, so two runs are not mistaken for one.
     expect(text).toContain('reativada')
+    // Named in the page's language; one the page does not know yet keeps its key.
     expect(wrapper.findAll('button.btn-outline-primary').map((b) => b.text())).toEqual([
-      'orders',
-      'promotions',
+      'Pedidos',
+      'Promoções',
+      'stock-levels',
     ])
   })
 
@@ -139,6 +141,26 @@ describe('InsightsView', () => {
 
     await wrapper.findAll('button.btn-outline-primary')[1]!.trigger('click')
     await flushPromises()
-    expect(wrapper.find('.alert-danger').text()).toBe('Erro ao exportar promotions.')
+    expect(wrapper.find('.alert-danger').text()).toBe('Erro ao exportar Promoções.')
+  })
+
+  it('speaks the shop’s language when it is not Portuguese', async () => {
+    reports()
+    i18n.global.locale.value = 'en-NZ'
+    try {
+      const wrapper = await mountInsights()
+      const text = wrapper.text()
+
+      expect(text).toContain('Funnel')
+      expect(text).toContain('Saw an offer')
+      expect(text).toContain('reactivated')
+      expect(wrapper.findAll('button.btn-outline-primary').map((b) => b.text())).toEqual([
+        'Orders',
+        'Offers',
+        'stock-levels',
+      ])
+    } finally {
+      i18n.global.locale.value = 'pt-BR'
+    }
   })
 })

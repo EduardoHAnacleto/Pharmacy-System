@@ -3,7 +3,7 @@ import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import i18n from '@/i18n'
+import i18n, { DEFAULT_LOCALE, setEnabledLocales, setLocale } from '@/i18n'
 import { useSettingsStore } from '@/stores/settings'
 import * as service from '@/services/storeSettingsService'
 import { DEFAULT_SETTINGS, type StoreSettings } from '@/types/storeSettings'
@@ -40,6 +40,47 @@ describe('AdminSettingsView', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    // A save switches the language; the next test starts in the default again.
+    setEnabledLocales(null)
+    setLocale(DEFAULT_LOCALE)
+  })
+
+  it('offers only the languages this deployment enables, each named in itself', async () => {
+    const settings = useSettingsStore()
+    settings.settings = shop()
+    settings.loaded = true
+    settings.applyLanguage()
+
+    const wrapper = await mountSettings()
+    const options = () =>
+      wrapper.findAll<HTMLOptionElement>('#locale option').map((o) => [o.text(), o.element.value])
+
+    expect(options()).toEqual([
+      ['Português (Brasil)', 'pt-BR'],
+      ['English (New Zealand)', 'en-NZ'],
+    ])
+
+    // ENABLED_LOCALES=en-NZ on the API.
+    settings.settings = shop({ enabledLocales: ['en-NZ'], locale: 'en-NZ' })
+    settings.applyLanguage()
+    await flushPromises()
+
+    expect(options()).toEqual([['English (New Zealand)', 'en-NZ']])
+  })
+
+  it('switches the whole admin to the language it has just saved', async () => {
+    const settings = useSettingsStore()
+    settings.settings = shop()
+    settings.loaded = true
+    vi.spyOn(service, 'updateStoreSettings').mockImplementation(async (s) => s as StoreSettings)
+
+    const wrapper = await mountSettings()
+    await wrapper.find('#locale').setValue('en-NZ')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(i18n.global.locale.value).toBe('en-NZ')
+    expect(wrapper.find('label[for="locale"]').text()).toBe('Language')
   })
 
   it("loads the shop's settings into the form when they are not in memory yet", async () => {
@@ -209,6 +250,36 @@ describe('AdminSettingsView', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(wrapper.find('.alert-danger').text()).toBe(i18n.global.t('admin.saveFailed'))
+  })
+
+  it('names the field a validation message is about, by its label on this screen', async () => {
+    // The API keys these by property and leaves the field out of the sentence:
+    // .NET would have written it in English PascalCase.
+    const settings = useSettingsStore()
+    settings.settings = shop()
+    settings.loaded = true
+    const invalid = (field: string, message: string) => ({
+      response: {
+        data: { title: 'One or more validation errors occurred.', errors: { [field]: [message] } },
+      },
+    })
+    vi.spyOn(service, 'updateStoreSettings')
+      .mockRejectedValueOnce(invalid('StoreName', 'Use no máximo 100 caracteres.'))
+      .mockRejectedValueOnce(
+        invalid('OpeningHours[1][0].Open', 'Horário deve estar no formato HH:mm.'),
+      )
+      .mockRejectedValueOnce(invalid('$.somethingElse', 'Valor inválido.'))
+
+    const wrapper = await mountSettings()
+    const submit = async () => {
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      return wrapper.find('.alert-danger').text()
+    }
+
+    expect(await submit()).toBe('Nome da loja: Use no máximo 100 caracteres.')
+    expect(await submit()).toBe('Horário de funcionamento: Horário deve estar no formato HH:mm.')
+    expect(await submit()).toBe('Valor inválido.')
   })
 
   it('locks the WhatsApp field, and says why, when the environment owns the number', async () => {

@@ -44,6 +44,15 @@ export interface StoreSettings {
 
   currency: string
   locale: string
+
+  /**
+   * The languages this deployment offers, the first one its default - set by
+   * whoever runs it (ENABLED_LOCALES in the API's .env), not by the shop.
+   * Read-only: the admin picks `locale` among these. `locale` is always one of
+   * them; the API answers with the default when a stored one was disabled.
+   */
+  enabledLocales: string[]
+
   deliveryEnabled: boolean
   pickupEnabled: boolean
   deliveryFee: number
@@ -108,6 +117,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
 
   currency: 'BRL',
   locale: 'pt-BR',
+  enabledLocales: ['pt-BR', 'en-NZ'],
   deliveryEnabled: true,
   pickupEnabled: true,
   deliveryFee: 0,

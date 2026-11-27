@@ -77,6 +77,35 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   `text-primary`, o vermelho de "Válida até", o verde de "economize", o selo de
   receita, o rodapé e o selo "Arquivada". Todo texto testado fica acima de 4,5:1.
 
+### Idiomas: tudo traduzido, e o `.env` escolhe quais existem
+
+- **`ENABLED_LOCALES` no `.env`** (`Localization__EnabledLocales` na API):
+  idiomas oferecidos pelo deploy, separados por vírgula, o primeiro é o padrão;
+  vazio = todos com tradução (`pt-BR`, `en-NZ`). O admin escolhe o idioma da
+  loja só entre eles (a lista mostra cada um no próprio idioma: "English (New
+  Zealand)"), a API recusa outro, e uma loja num idioma que saiu da lista passa
+  ao padrão. Um idioma sem tradução impede a API de subir, com o motivo. Nos
+  três compose, nos dois `.env.example`, nos scripts de teste e em
+  `docs/OPERACOES.md`.
+- **A tela de Insights era toda em português fixo** — títulos, colunas, funil,
+  textos de ajuda, erros —, e as exportações apareciam pelo nome interno
+  ("order-items"). Agora passa pelo i18n como o resto.
+- **As mensagens da API eram português fixo**, mesmo para uma loja em inglês:
+  recusas (imagem, categoria, promoção arquivada), validações, alertas
+  operacionais, limite de upload. Agora vêm no idioma da página: o frontend
+  envia `Accept-Language`, e a API traduz com `IStringLocalizer`
+  (`Resources/SharedResource.en.resx`), mexendo só na `UICulture` — a cultura
+  que lê preços de formulário continua invariante. Validações escritas sem
+  mensagem respondiam com a frase padrão do .NET, em inglês; agora têm uma
+  traduzível.
+- **O admin passou a mostrar a mensagem de validação da API**, com o nome do
+  campo ("Nome da loja: Use no máximo 100 caracteres."), em vez de "Não foi
+  possível salvar". E deixou de mostrar o texto técnico do axios em inglês
+  ("Request failed with status code 500", "timeout of 120000ms exceeded").
+- Salvar um novo idioma nas configurações troca o idioma do admin na hora.
+- Os rótulos de abertura/fechamento dos horários eram montados juntando palavras
+  ("Segunda Aberto"); viraram uma frase com marcador.
+
 ### Corrigido
 
 - **As cores da loja não chegavam a boa parte do site.** As regras que pintam o
@@ -184,6 +213,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   Vite escutava só em `[::1]`, e o Firefox de vez em quando resolvia `localhost`
   para IPv4 e tinha a conexão recusada — um teste diferente falhando a cada
   rodada. As páginas são esperadas pelo conteúdo, não por `networkidle`.
+- **Guardas de i18n.** No frontend, um teste lê cada template com o parser do
+  Vue e reprova texto visível fora do i18n; outro reprova chave faltando, vazia
+  ou com marcadores diferentes entre os idiomas. No backend, um teste lê o
+  código e reprova frase sem tradução em inglês, tradução órfã, chave
+  interpolada e mensagem escrita direto na resposta sem passar pelo tradutor.
 - O E2E mede o contraste (WCAG) dos textos no modo noturno, confere o cookie de
   400 dias após recarregar a página e que o tema salvo já está no `<html>` com
   o app ainda retido — e falha, com a medida, quando qualquer um desses some.

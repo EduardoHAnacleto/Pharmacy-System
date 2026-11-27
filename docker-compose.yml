@@ -138,6 +138,10 @@ services:
       # them. 90 days is the agreed default; reports read analytics_daily, which is
       # never purged.
       Analytics__RawRetentionDays: ${ANALYTICS_RAW_RETENTION_DAYS:-90}
+      # The languages this deployment offers, comma-separated, the first one the
+      # default: the admin picks the shop's language among them, and the API
+      # answers in them. Empty: every language there are translations for.
+      Localization__EnabledLocales: ${ENABLED_LOCALES:-}
       # Traces and metrics are exported only when a collector is configured;
       # instrumentation runs either way.
       OpenTelemetry__OtlpEndpoint: ${OTLP_ENDPOINT:-}

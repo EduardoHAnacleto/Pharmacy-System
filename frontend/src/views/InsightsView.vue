@@ -3,9 +3,9 @@
     <div class="container">
       <!-- HEADER -->
       <div class="d-flex justify-content-between align-items-center mb-4">
-        <h3 class="mb-0">Insights</h3>
+        <h3 class="mb-0">{{ t('insights.title') }}</h3>
         <RouterLink class="btn btn-outline-secondary btn-sm" to="/admin">
-          Voltar para promoções
+          {{ t('insights.back') }}
         </RouterLink>
       </div>
 
@@ -13,16 +13,16 @@
       <div class="card mb-4">
         <div class="card-body row g-2 align-items-end">
           <div class="col-md-3">
-            <label class="form-label small">De</label>
-            <input type="date" class="form-control" v-model="range.from" />
+            <label class="form-label small" for="insights-from">{{ t('insights.from') }}</label>
+            <input id="insights-from" type="date" class="form-control" v-model="range.from" />
           </div>
           <div class="col-md-3">
-            <label class="form-label small">Até</label>
-            <input type="date" class="form-control" v-model="range.to" />
+            <label class="form-label small" for="insights-to">{{ t('insights.to') }}</label>
+            <input id="insights-to" type="date" class="form-control" v-model="range.to" />
           </div>
           <div class="col-md-3">
             <button class="btn btn-primary" :disabled="loading" @click="load">
-              {{ loading ? 'Carregando...' : 'Aplicar' }}
+              {{ loading ? t('common.loading') : t('insights.apply') }}
             </button>
           </div>
         </div>
@@ -33,7 +33,7 @@
       <!-- ALERTS -->
       <div v-if="alerts.length > 0" class="card mb-4">
         <div class="card-body">
-          <h5 class="mb-3">Alertas operacionais</h5>
+          <h5 class="mb-3">{{ t('insights.alertsTitle') }}</h5>
           <ul class="mb-0">
             <li v-for="(alert, index) in alerts" :key="index">{{ alert.message }}</li>
           </ul>
@@ -43,18 +43,10 @@
       <!-- FUNNEL -->
       <div class="card mb-4">
         <div class="card-body">
-          <h5 class="mb-1">Funil</h5>
-          <p class="text-muted small">
-            Visitas em cada etapa — não ações, então quem adiciona o mesmo item três vezes conta
-            uma. Antes disso não havia visibilidade alguma: o pedido existia só como mensagem no
-            celular.
-          </p>
-          <!-- Dito, e não escondido: são limites superiores, nunca subcontagem. -->
-          <p class="text-muted small fst-italic">
-            Uma visita que vê duas promoções conta duas vezes em "viram promoção", e quem volta em
-            outro dia conta nos dois — a chave de sessão morre com a aba, o que é justamente o que
-            permite medir sem identificar ninguém.
-          </p>
+          <h5 class="mb-1">{{ t('insights.funnelTitle') }}</h5>
+          <p class="text-muted small">{{ t('insights.funnelIntro') }}</p>
+          <!-- Said, not hidden: these are upper bounds, never undercounts. -->
+          <p class="text-muted small fst-italic">{{ t('insights.funnelCaveat') }}</p>
 
           <div class="row text-center g-3">
             <div class="col-6 col-md" v-for="step in funnelSteps" :key="step.label">
@@ -73,28 +65,26 @@
       <!-- SALES -->
       <div class="card mb-4">
         <div class="card-body">
-          <h5 class="mb-1">Vendas</h5>
-          <p class="text-muted small">
-            Pedidos registrados sem nenhum dado pessoal — só itens, valores e tipo de entrega.
-          </p>
+          <h5 class="mb-1">{{ t('insights.salesTitle') }}</h5>
+          <p class="text-muted small">{{ t('insights.salesIntro') }}</p>
 
           <div class="row text-center g-3">
             <div class="col-6 col-md-3">
               <div class="border rounded py-3">
                 <div class="fs-5 fw-bold">{{ sales.orders }}</div>
-                <div class="small text-muted">Pedidos</div>
+                <div class="small text-muted">{{ t('insights.orders') }}</div>
               </div>
             </div>
             <div class="col-6 col-md-3">
               <div class="border rounded py-3">
                 <div class="fs-5 fw-bold">{{ money(sales.revenue) }}</div>
-                <div class="small text-muted">Receita</div>
+                <div class="small text-muted">{{ t('insights.revenue') }}</div>
               </div>
             </div>
             <div class="col-6 col-md-3">
               <div class="border rounded py-3">
                 <div class="fs-5 fw-bold">{{ money(sales.averageOrderValue) }}</div>
-                <div class="small text-muted">Ticket médio</div>
+                <div class="small text-muted">{{ t('insights.averageOrder') }}</div>
               </div>
             </div>
             <div class="col-6 col-md-3">
@@ -102,7 +92,7 @@
                 <div class="fs-5 fw-bold">
                   {{ sales.pickupOrders }} / {{ sales.deliveryOrders }}
                 </div>
-                <div class="small text-muted">Retirada / Entrega</div>
+                <div class="small text-muted">{{ t('insights.pickupDelivery') }}</div>
               </div>
             </div>
           </div>
@@ -112,23 +102,19 @@
       <!-- PERFORMANCE -->
       <div class="card mb-4">
         <div class="card-body">
-          <h5 class="mb-1">Desempenho por promoção</h5>
-          <p class="text-muted small">
-            Muita visita com conversão baixa é o sinal que vale agir: o item é procurado, mas algo —
-            preço ou foto — está impedindo. "Visitas" e "puseram no carrinho" contam visitas
-            distintas, então a conversão compara coisas equivalentes; "qtd. vendida" conta unidades.
-          </p>
+          <h5 class="mb-1">{{ t('insights.performanceTitle') }}</h5>
+          <p class="text-muted small">{{ t('insights.performanceIntro') }}</p>
 
           <div class="table-responsive">
             <table class="table table-sm align-middle">
               <thead>
                 <tr>
-                  <th>Promoção</th>
-                  <th class="text-end">Visitas</th>
-                  <th class="text-end">Puseram no carrinho</th>
-                  <th class="text-end">Conversão</th>
-                  <th class="text-end">Qtd. vendida</th>
-                  <th class="text-end">Receita</th>
+                  <th>{{ t('insights.columns.promotion') }}</th>
+                  <th class="text-end">{{ t('insights.columns.views') }}</th>
+                  <th class="text-end">{{ t('insights.columns.addToCart') }}</th>
+                  <th class="text-end">{{ t('insights.columns.conversion') }}</th>
+                  <th class="text-end">{{ t('insights.columns.quantity') }}</th>
+                  <th class="text-end">{{ t('insights.columns.revenue') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -136,7 +122,7 @@
                   <td>
                     {{ row.name }}
                     <span v-if="row.sourcePromotionId" class="badge bg-light text-dark ms-1">
-                      reativada
+                      {{ t('insights.reactivated') }}
                     </span>
                   </td>
                   <td class="text-end">{{ row.views }}</td>
@@ -146,7 +132,7 @@
                   <td class="text-end">{{ money(row.revenue) }}</td>
                 </tr>
                 <tr v-if="performance.length === 0">
-                  <td colspan="6" class="text-center text-muted">Sem dados no período</td>
+                  <td colspan="6" class="text-center text-muted">{{ t('insights.noData') }}</td>
                 </tr>
               </tbody>
             </table>
@@ -157,8 +143,8 @@
       <!-- EXPORT -->
       <div class="card">
         <div class="card-body">
-          <h5 class="mb-1">Exportar</h5>
-          <p class="text-muted small">CSV do período selecionado, para análise fora do sistema.</p>
+          <h5 class="mb-1">{{ t('insights.exportTitle') }}</h5>
+          <p class="text-muted small">{{ t('insights.exportIntro') }}</p>
 
           <div class="d-flex flex-wrap gap-2">
             <button
@@ -168,7 +154,7 @@
               :disabled="downloading === dataset"
               @click="download(dataset)"
             >
-              {{ downloading === dataset ? 'Baixando...' : dataset }}
+              {{ downloading === dataset ? t('insights.downloading') : datasetName(dataset) }}
             </button>
           </div>
         </div>
@@ -180,6 +166,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import {
   defaultRange,
   downloadExport,
@@ -196,6 +183,8 @@ import type {
   PromotionPerformance,
   SalesSummary,
 } from '@/types/analytics'
+
+const { t, te } = useI18n()
 
 const range = ref(defaultRange())
 
@@ -227,24 +216,33 @@ const downloading = ref<string | null>(null)
 const error = ref<string | null>(null)
 
 const funnelSteps = computed(() => [
-  { label: 'Viram promoção', value: funnel.value.promotionViews, rate: null },
+  { label: t('insights.funnel.views'), value: funnel.value.promotionViews, rate: null },
   {
-    label: 'Adicionaram ao carrinho',
+    label: t('insights.funnel.addToCart'),
     value: funnel.value.addToCart,
     rate: funnel.value.viewToCartRate,
   },
   {
-    label: 'Iniciaram checkout',
+    label: t('insights.funnel.checkout'),
     value: funnel.value.checkoutStarted,
     rate: funnel.value.cartToCheckoutRate,
   },
   {
-    label: 'Foram ao WhatsApp',
+    label: t('insights.funnel.whatsApp'),
     value: funnel.value.whatsAppClicks,
     rate: funnel.value.checkoutToHandoffRate,
   },
-  { label: 'Pedidos registrados', value: funnel.value.orders, rate: null },
+  { label: t('insights.funnel.orders'), value: funnel.value.orders, rate: null },
 ])
+
+/**
+ * The API lists its exports by key ("order-items"). Each known one has a name;
+ * one added on the API before this page learns it still shows, as its key.
+ */
+function datasetName(dataset: string) {
+  const key = `insights.datasets.${dataset}`
+  return te(key) ? t(key) : dataset
+}
 
 // Formatting follows the shop's own locale and currency; the dashboard used to
 // hardcode pt-BR and BRL, which reported a New Zealand shop's revenue in reais.
@@ -268,7 +266,7 @@ async function load() {
     sales.value = salesData
     alerts.value = alertsData
   } catch {
-    error.value = 'Erro ao carregar os insights.'
+    error.value = t('errors.loadInsights')
   } finally {
     loading.value = false
   }
@@ -281,7 +279,7 @@ async function download(dataset: string) {
   try {
     await downloadExport(dataset, range.value)
   } catch {
-    error.value = `Erro ao exportar ${dataset}.`
+    error.value = t('errors.exportDataset', { dataset: datasetName(dataset) })
   } finally {
     downloading.value = null
   }

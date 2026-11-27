@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Storefront.Api.DTOs;
 using Storefront.Api.DTOs.ItemPromotion;
 using Storefront.Api.Infrastructure;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Storefront.Api.Mapping;
 using Storefront.Api.Models;
@@ -22,15 +23,18 @@ namespace Storefront.Api.Controllers
         private readonly IPromotionService _promotions;
         private readonly IMediaAssetService _media;
         private readonly string _imageBaseUrl;
+        private readonly IStringLocalizer<SharedResource> _localizer;
 
         public ItemPromotionController(
             IPromotionService promotions,
             IMediaAssetService media,
-            IOptions<StorageOptions> storage)
+            IOptions<StorageOptions> storage,
+            IStringLocalizer<SharedResource> localizer)
         {
             _promotions = promotions;
             _media = media;
             _imageBaseUrl = storage.Value.PublicBaseUrl;
+            _localizer = localizer;
         }
 
         // ===============================
@@ -181,7 +185,7 @@ namespace Storefront.Api.Controllers
             [FromQuery] int pageSize = 12)
         {
             if (status != null && !PromotionStatus.IsValid(status))
-                return BadRequest("Status inválido.");
+                return BadRequest(_localizer["Status inválido."].Value);
 
             return Ok(await _promotions.GetByStatusAsync(status, page, pageSize, ct));
         }

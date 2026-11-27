@@ -166,7 +166,7 @@
 
             <ul class="list-unstyled small mb-3">
               <li v-for="item in cart.items" :key="item.id">
-                {{ item.name }} x{{ item.quantity }}
+                {{ item.name }} ×{{ item.quantity }}
               </li>
             </ul>
 

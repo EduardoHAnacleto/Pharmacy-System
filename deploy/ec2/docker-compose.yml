@@ -110,6 +110,8 @@ services:
       Store__LogoUrl: ${STORE_LOGO_URL:-}
       Store__WhatsAppNumber: ${STORE_WHATSAPP_NUMBER:-}
       Analytics__RawRetentionDays: ${ANALYTICS_RAW_RETENTION_DAYS:-90}
+      # Comma-separated, first one the default; empty enables every language.
+      Localization__EnabledLocales: ${ENABLED_LOCALES:-}
 
       # Workstation GC: a fraction of server GC's memory on a 2-vCPU host, and
       # this API is nowhere near the throughput where server GC pays off.

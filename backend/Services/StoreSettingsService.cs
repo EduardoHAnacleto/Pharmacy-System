@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Storefront.Api.Data;
 using Storefront.Api.DTOs.Store;
+using Storefront.Api.Localization;
 using Storefront.Api.Models;
 
 namespace Storefront.Api.Services
@@ -17,6 +19,12 @@ namespace Storefront.Api.Services
         /// The settings the backend itself needs, read without the DTO round-trip.
         /// </summary>
         Task<StoreSettings> GetEntityAsync(CancellationToken ct = default);
+
+        /// <summary>
+        /// What the model annotations cannot check; an error message in the
+        /// request's language, or null.
+        /// </summary>
+        string? Validate(StoreSettingsUpdateDto request);
     }
 
     /// <summary>
@@ -40,19 +48,25 @@ namespace Storefront.Api.Services
         private readonly IAuditLogger _audit;
         private readonly IConfiguration _configuration;
         private readonly ILogger<StoreSettingsService> _logger;
+        private readonly EnabledLanguages _languages;
+        private readonly IStringLocalizer<SharedResource> _localizer;
 
         public StoreSettingsService(
             AppDbContext context,
             IVersionedCache cache,
             IAuditLogger audit,
             IConfiguration configuration,
-            ILogger<StoreSettingsService> logger)
+            ILogger<StoreSettingsService> logger,
+            EnabledLanguages languages,
+            IStringLocalizer<SharedResource> localizer)
         {
             _context = context;
             _cache = cache;
             _audit = audit;
             _configuration = configuration;
             _logger = logger;
+            _languages = languages;
+            _localizer = localizer;
         }
 
         /// <summary>
@@ -181,7 +195,7 @@ namespace Storefront.Api.Services
             settings.FacebookUrl = Clean(request.FacebookUrl);
 
             settings.Currency = request.Currency.Trim().ToUpperInvariant();
-            settings.Locale = request.Locale.Trim();
+            settings.Locale = _languages.Find(request.Locale.Trim()) ?? request.Locale.Trim();
             settings.DeliveryEnabled = request.DeliveryEnabled;
             settings.PickupEnabled = request.PickupEnabled;
             settings.DeliveryFee = request.DeliveryFee;
@@ -237,24 +251,33 @@ namespace Storefront.Api.Services
         /// currency actually exist on this machine, and that each opening range is
         /// ordered.
         /// </summary>
-        /// <returns>An error message, or null when the request is coherent.</returns>
-        public static string? Validate(StoreSettingsUpdateDto request)
+        /// <returns>An error message, in the request's language, or null when the request is coherent.</returns>
+        public string? Validate(StoreSettingsUpdateDto request)
         {
+            // Only the languages this deployment offers (ENABLED_LOCALES).
+            if (_languages.Find(request.Locale.Trim()) == null)
+            {
+                return _localizer[
+                    "Idioma não habilitado: {0}. Use um destes: {1}.",
+                    request.Locale,
+                    string.Join(", ", _languages.Enabled)];
+            }
+
             if (!TimeZoneExists(request.TimeZone))
-                return $"Fuso horário desconhecido: {request.TimeZone}.";
+                return _localizer["Fuso horário desconhecido: {0}.", request.TimeZone];
 
             if (!request.DeliveryEnabled && !request.PickupEnabled)
-                return "Habilite ao menos entrega ou retirada.";
+                return _localizer["Habilite ao menos entrega ou retirada."];
 
             foreach (var (day, ranges) in request.OpeningHours)
             {
                 if (!int.TryParse(day, out var weekday) || weekday is < 1 or > 7)
-                    return $"Dia da semana inválido: {day}. Use 1 (segunda) a 7 (domingo).";
+                    return _localizer["Dia da semana inválido: {0}. Use 1 (segunda) a 7 (domingo).", day];
 
                 foreach (var range in ranges)
                 {
                     if (string.CompareOrdinal(range.Open, range.Close) >= 0)
-                        return $"O horário de fechamento deve ser depois da abertura ({range.Open}–{range.Close}).";
+                        return _localizer["O horário de fechamento deve ser depois da abertura ({0}–{1}).", range.Open, range.Close];
                 }
             }
 
@@ -282,7 +305,7 @@ namespace Storefront.Api.Services
         // ===============================
         // MAPPING
         // ===============================
-        private static StoreSettingsDto ToDto(StoreSettings s) => new()
+        private StoreSettingsDto ToDto(StoreSettings s) => new()
         {
             StoreName = s.StoreName,
             Tagline = s.Tagline,
@@ -300,7 +323,10 @@ namespace Storefront.Api.Services
             InstagramUrl = s.InstagramUrl,
             FacebookUrl = s.FacebookUrl,
             Currency = s.Currency,
-            Locale = s.Locale,
+            // A language since disabled reads as the default, so the storefront and
+            // the admin's list agree on one that is offered.
+            Locale = _languages.Effective(s.Locale),
+            EnabledLocales = [.. _languages.Enabled],
             DeliveryEnabled = s.DeliveryEnabled,
             PickupEnabled = s.PickupEnabled,
             DeliveryFee = s.DeliveryFee,

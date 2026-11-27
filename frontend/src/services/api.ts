@@ -1,4 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import i18n from '@/i18n'
 
 /**
  * Origin of the API, without a trailing slash; empty means "this origin".
@@ -40,6 +41,29 @@ const api = axios.create({
   withCredentials: false,
 })
 
+/**
+ * The API's own words for a refusal - already in the page's language, see
+ * Accept-Language below: its plain-text message, or the first error of a
+ * validation problem along with the field it is about. Null when it sent
+ * neither: a timeout, no network, an empty body.
+ */
+export function apiError(err: unknown): { message: string; field: string | null } | null {
+  const data = (err as { response?: { data?: unknown } } | null)?.response?.data
+
+  if (typeof data === 'string') return data.length > 0 ? { message: data, field: null } : null
+
+  const errors = (data as { errors?: unknown } | null | undefined)?.errors
+  if (errors && typeof errors === 'object') {
+    for (const [field, messages] of Object.entries(errors)) {
+      if (Array.isArray(messages) && typeof messages[0] === 'string') {
+        return { message: messages[0], field }
+      }
+    }
+  }
+
+  return null
+}
+
 /** Requests that must never trigger a refresh attempt, to avoid a loop. */
 const NO_RETRY_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout']
 
@@ -48,9 +72,14 @@ interface RetryableConfig extends InternalAxiosRequestConfig {
 }
 
 // ===============================
-// REQUEST: attach the access token
+// REQUEST: the language, and the access token
 // ===============================
 api.interceptors.request.use(async (config) => {
+  // The API words its messages - a refused upload, an invalid setting - in
+  // the language the page is in. Accept-Language is a header browsers let a
+  // cross-origin request carry without a preflight.
+  config.headers['Accept-Language'] = i18n.global.locale.value
+
   // Imported lazily: the store imports this module, and resolving it at module
   // load time would be a circular import.
   const { useAuthStore } = await import('@/stores/auth')

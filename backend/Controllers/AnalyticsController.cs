@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Localization;
 using Storefront.Api.DTOs.Analytics;
 using Storefront.Api.Infrastructure;
 using Storefront.Api.Models;
@@ -20,8 +21,13 @@ namespace Storefront.Api.Controllers
     public class AnalyticsController : ControllerBase
     {
         private readonly IAnalyticsService _analytics;
+        private readonly IStringLocalizer<SharedResource> _localizer;
 
-        public AnalyticsController(IAnalyticsService analytics) => _analytics = analytics;
+        public AnalyticsController(IAnalyticsService analytics, IStringLocalizer<SharedResource> localizer)
+        {
+            _analytics = analytics;
+            _localizer = localizer;
+        }
 
         // ===============================
         // INGESTION
@@ -84,7 +90,7 @@ namespace Storefront.Api.Controllers
             [FromQuery] DateOnly? to = null)
         {
             if (!AnalyticsEventType.IsValid(eventType))
-                return BadRequest("Tipo de evento inválido.");
+                return BadRequest(_localizer["Tipo de evento inválido."].Value);
 
             var (start, end) = Range(from, to);
 

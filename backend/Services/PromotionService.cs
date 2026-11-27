@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Storefront.Api.Data;
 using Storefront.Api.DTOs;
@@ -74,11 +75,11 @@ namespace Storefront.Api.Services
         internal const string PromotionScope = "item-promotions";
         private const string CategoryScope = "categories";
 
-        private const string ArchivedIsReadOnly =
-            "Promoção arquivada não pode ser editada. Reative-a primeiro.";
+        private string ArchivedIsReadOnly =>
+            _localizer["Promoção arquivada não pode ser editada. Reative-a primeiro."];
 
-        private const string InvalidImageFormat =
-            "Formato de imagem inválido. Envie JPEG, PNG ou WebP.";
+        private string InvalidImageFormat =>
+            _localizer["Formato de imagem inválido. Envie JPEG, PNG ou WebP."];
 
         private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
 
@@ -87,6 +88,7 @@ namespace Storefront.Api.Services
         private readonly IMediaAssetService _media;
         private readonly IAuditLogger _audit;
         private readonly ILogger<PromotionService> _logger;
+        private readonly IStringLocalizer<SharedResource> _localizer;
 
         /// <summary>The storage's public origin, joined onto every image path.</summary>
         private readonly string _imageBaseUrl;
@@ -99,13 +101,15 @@ namespace Storefront.Api.Services
             IMediaAssetService media,
             IAuditLogger audit,
             IOptions<StorageOptions> storage,
-            ILogger<PromotionService> logger)
+            ILogger<PromotionService> logger,
+            IStringLocalizer<SharedResource> localizer)
         {
             _context = context;
             _cache = cache;
             _media = media;
             _audit = audit;
             _logger = logger;
+            _localizer = localizer;
 
             _imageBaseUrl = storage.Value.PublicBaseUrl;
             _toDto = ItemPromotionMapping.ToResponseDto(_imageBaseUrl);
@@ -118,14 +122,14 @@ namespace Storefront.Api.Services
             ItemPromotionCreateRequestDto dto, int userId, string userName, CancellationToken ct = default)
         {
             if (dto.Image == null || dto.Image.Length == 0)
-                return PromotionResult.Rejected("Imagem é obrigatória.");
+                return PromotionResult.Rejected(_localizer["Imagem é obrigatória."]);
 
             var rejection = ValidateWindowAndPrices(dto.Price, dto.PriceBefore, dto.DateStart, dto.DateEnd);
             if (rejection != null)
                 return PromotionResult.Rejected(rejection);
 
             if (!await _context.Categories.AnyAsync(c => c.Id == dto.CategoryId, ct))
-                return PromotionResult.Rejected("Categoria inválida.");
+                return PromotionResult.Rejected(_localizer["Categoria inválida."]);
 
             var asset = await _media.StoreAsync(dto.Image, userId, ct);
             if (asset == null)
@@ -185,7 +189,7 @@ namespace Storefront.Api.Services
                 return PromotionResult.Rejected(rejection);
 
             if (!await _context.Categories.AnyAsync(c => c.Id == dto.CategoryId, ct))
-                return PromotionResult.Rejected("Categoria inválida.");
+                return PromotionResult.Rejected(_localizer["Categoria inválida."]);
 
             var previousStatus = promotion.Status;
 
@@ -271,7 +275,7 @@ namespace Storefront.Api.Services
                 return PromotionResult.Missing();
 
             if (promotion.Status == PromotionStatus.Archived)
-                return PromotionResult.Rejected("Promoção já está arquivada.");
+                return PromotionResult.Rejected(_localizer["Promoção já está arquivada."]);
 
             var previousStatus = promotion.Status;
 
@@ -552,17 +556,17 @@ namespace Storefront.Api.Services
                 .AsNoTracking()
                 .Where(PromotionWindow.VisibleAt(now));
 
-        private static string? ValidateWindowAndPrices(
+        private string? ValidateWindowAndPrices(
             decimal price, decimal? priceBefore, DateTime dateStart, DateTime dateEnd)
         {
             // Only meaningful when an original price was supplied: without one
             // there is nothing to be a discount from, and the item is sold at
             // Price alone.
             if (priceBefore.HasValue && price >= priceBefore.Value)
-                return "Preço promocional deve ser menor que o preço original.";
+                return _localizer["Preço promocional deve ser menor que o preço original."];
 
             if (dateStart > dateEnd)
-                return "Data inicial deve ser menor ou igual à data final.";
+                return _localizer["Data inicial deve ser menor ou igual à data final."];
 
             return null;
         }
