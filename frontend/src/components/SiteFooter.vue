@@ -43,14 +43,14 @@
         </a>
       </div>
 
-      <!-- PRIVACY, AND THE WAY IN FOR THE SHOPKEEPER -->
+      <!-- ABOUT AND PRIVACY, AND THE WAY IN FOR THE SHOPKEEPER -->
       <!--
         The navigation bar has its own Login button at the right edge; this one
         stays where a shopkeeper used to find it.
       -->
       <p class="m-0 mt-3 small d-flex justify-content-center gap-3">
-        <RouterLink to="/privacy" class="text-white-50">
-          {{ t('privacy.link') }}
+        <RouterLink to="/about" class="text-white-50">
+          {{ t('about.link') }}
         </RouterLink>
         <RouterLink to="/login" class="text-white-50">
           {{ t('nav.login') }}

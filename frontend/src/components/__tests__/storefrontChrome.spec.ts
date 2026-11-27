@@ -17,7 +17,7 @@ vi.mock('@/services/holidayService', () => ({
 const { default: App } = await import('@/App.vue')
 const { default: HeroBanner } = await import('@/components/HeroBanner.vue')
 const { default: ContactView } = await import('@/views/ContactView.vue')
-const { default: PrivacyView } = await import('@/views/PrivacyView.vue')
+const { default: AboutView } = await import('@/views/AboutView.vue')
 
 const Blank = defineComponent({ render: () => h('div', 'page') })
 
@@ -28,7 +28,7 @@ function router() {
       { path: '/', component: Blank },
       { path: '/cart', name: 'cart', component: Blank },
       { path: '/contact', component: Blank },
-      { path: '/privacy', component: PrivacyView },
+      { path: '/about', alias: '/privacy', component: AboutView },
       { path: '/login', component: Blank },
       // As the real router marks the admin's routes.
       { path: '/admin', component: Blank, meta: { requiresAuth: true } },
@@ -282,10 +282,67 @@ describe('storefront chrome', () => {
     expect(wrapper.text()).toContain('Ana Ribeiro')
   })
 
-  it('renders the privacy page', async () => {
-    const wrapper = await mountWithRouter(PrivacyView, '/privacy')
+  it('says who the shop is, how to order from it, and what it keeps', async () => {
+    Object.assign(useSettingsStore().settings, {
+      storeName: 'Farmácia Central',
+      tagline: 'Desde 1990',
+      footerText: 'Atendimento farmacêutico',
+      address: 'Rua das Flores, 120',
+      city: 'Bauru',
+      phone: '(14) 3333-0000',
+      email: 'contato@central.example',
+      businessNumber: '12.345.678/0001-90',
+      technicalManagerName: 'Ana Ribeiro',
+      technicalManagerLicense: 'CRF-SP 12345',
+      pickupEnabled: true,
+      deliveryEnabled: true,
+    })
 
-    expect(wrapper.find('h2').text().length).toBeGreaterThan(0)
+    const wrapper = await mountWithRouter(AboutView, '/about')
+    const facts = wrapper
+      .findAll('dt')
+      .map((dt, i) => [dt.text(), wrapper.findAll('dd')[i]!.text()])
+
+    expect(wrapper.find('h2').text()).toBe('Sobre e Privacidade')
+    expect(wrapper.text()).toContain('Farmácia Central')
+    expect(wrapper.text()).toContain('Desde 1990')
+    expect(facts).toEqual([
+      ['Endereço', 'Rua das Flores, 120 · Bauru'],
+      ['Telefone', '(14) 3333-0000'],
+      ['E-mail', 'contato@central.example'],
+      ['CNPJ', '12.345.678/0001-90'],
+      ['Farmacêutico(a) responsável', 'Ana Ribeiro — CRF-SP 12345'],
+    ])
+    expect(wrapper.text()).toContain('escolha entre retirar no local ou receber em casa')
+    // The privacy statement is still all here.
+    expect(wrapper.find('#privacy-title').text()).toBe('Privacidade')
+    expect(wrapper.text()).toContain('somente neste dispositivo')
+  })
+
+  it('leaves out what the shop has not filled in, and the ways it does not hand orders over', async () => {
+    const settings = useSettingsStore()
+    Object.assign(settings.settings, {
+      storeName: 'Só Retirada',
+      address: null,
+      city: null,
+      phone: null,
+      email: null,
+      businessNumber: null,
+      technicalManagerName: 'Bruno Lima',
+      technicalManagerLicense: null,
+      pickupEnabled: true,
+      deliveryEnabled: false,
+    })
+
+    const wrapper = await mountWithRouter(AboutView, '/privacy')
+
+    expect(wrapper.findAll('dt').map((dt) => dt.text())).toEqual(['Farmacêutico(a) responsável'])
+    expect(wrapper.find('dd').text()).toBe('Bruno Lima')
+    expect(wrapper.text()).toContain('a retirada é no local')
+
+    Object.assign(settings.settings, { pickupEnabled: false, deliveryEnabled: true })
+    await flushPromises()
+    expect(wrapper.text()).toContain('a entrega é feita no seu endereço')
   })
 })
 

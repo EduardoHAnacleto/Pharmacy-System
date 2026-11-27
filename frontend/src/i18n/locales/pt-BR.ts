@@ -197,8 +197,25 @@ export default {
     7: 'Domingo',
   },
 
+  // A página "Sobre e Privacidade" (views/AboutView.vue), com o link do rodapé.
+  about: {
+    link: 'Sobre e Privacidade',
+    title: 'Sobre e Privacidade',
+    shopTitle: 'Sobre a loja',
+    businessNumber: 'CNPJ',
+    technicalManager: 'Farmacêutico(a) responsável',
+    howTitle: 'Como comprar',
+    steps: {
+      choose: 'Escolha as promoções e adicione ao carrinho.',
+      fulfilBoth: 'No carrinho, escolha entre retirar no local ou receber em casa.',
+      fulfilPickup: 'No carrinho, confira os itens: a retirada é no local.',
+      fulfilDelivery: 'No carrinho, confira os itens: a entrega é feita no seu endereço.',
+      details: 'Informe seu nome e a forma de pagamento — e o endereço, se for entrega.',
+      send: 'Confirme: o pedido segue pronto para a loja pelo WhatsApp, e o restante é combinado por lá.',
+    },
+  },
+
   privacy: {
-    link: 'Privacidade',
     title: 'Privacidade',
     intro:
       'Esta loja foi construída para funcionar sem guardar dados pessoais de quem compra. Esta página descreve exatamente o que acontece com o que você digita.',

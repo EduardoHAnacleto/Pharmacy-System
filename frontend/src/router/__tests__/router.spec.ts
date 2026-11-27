@@ -11,9 +11,17 @@ describe('router', () => {
   })
 
   it('lets anyone into the storefront pages', async () => {
+    await router.push('/about')
+
+    expect(router.currentRoute.value.name).toBe('about')
+  })
+
+  it("still answers /privacy, the about page's old address, with that page", async () => {
+    // Links to the privacy page went out before it said who the shop is.
     await router.push('/privacy')
 
     expect(router.currentRoute.value.path).toBe('/privacy')
+    expect(router.currentRoute.value.name).toBe('about')
   })
 
   it('sends an anonymous visitor to the login, remembering where they were going', async () => {

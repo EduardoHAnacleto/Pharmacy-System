@@ -378,16 +378,31 @@ test.describe('storefront', () => {
     await expect.poll(() => views, { timeout: 10_000 }).toContain(1)
   })
 
-  test('states the privacy position to the visitor', async ({ page }) => {
+  test('says who the shop is and states its privacy position, from the footer', async ({
+    page,
+  }) => {
+    await stubApi(page)
+    await page.goto('/')
+    await page.getByText('Dipirona 500mg').waitFor()
+
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Sobre e Privacidade' }).click()
+
+    await expect(page).toHaveURL(/\/about$/)
+    await expect(page.getByRole('heading', { name: 'Sobre e Privacidade' })).toBeVisible()
+    // The shop's own details, from its settings.
+    await expect(page.getByRole('heading', { name: 'Sobre a loja' })).toBeVisible()
+    await expect(page.locator('#about').getByText('Farmácia Teste')).toBeVisible()
+    await expect(page.locator('#about').getByText('Rua Exemplo, 100')).toBeVisible()
+    // The promise is the product's, and a backend test holds the schema to it.
+    await expect(page.getByRole('heading', { name: 'Privacidade', exact: true })).toBeVisible()
+    await expect(page.getByText(/somente neste dispositivo/i)).toBeVisible()
+  })
+
+  test("still answers the privacy page's old address", async ({ page }) => {
     await stubApi(page)
     await page.goto('/privacy')
 
-    // The page exists because the promise it makes is the product's, and it is
-    // enforced by a backend test against the mapped schema.
-    await expect(page.getByRole('heading', { name: /privacidade/i })).toBeVisible()
-    await expect(
-      page.getByText(/nunca é enviado|não é enviado|somente neste dispositivo/i),
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Sobre e Privacidade' })).toBeVisible()
   })
 })
 
@@ -478,7 +493,7 @@ test.describe('navigation and floating buttons', () => {
     // Measured inside the page, in the same coordinates elementFromPoint uses.
     const footer = await page.evaluate(() => {
       const link = [...document.querySelectorAll('footer a')].find(
-        (a) => a.textContent?.trim() === 'Privacidade',
+        (a) => a.textContent?.trim() === 'Sobre e Privacidade',
       )!
       const r = link.getBoundingClientRect()
       const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
@@ -877,6 +892,171 @@ test.describe("the shop's colours", () => {
   })
 })
 
+test.describe('buying', () => {
+  /**
+   * Where an order ends: WhatsApp, in a new tab. The fixture refuses any request
+   * that leaves the machine, so wa.me answers from here; the order's message is
+   * in the address it was opened at.
+   */
+  async function catchWhatsApp(page: Page) {
+    await page
+      .context()
+      .route('https://wa.me/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>WhatsApp</title>' }),
+      )
+  }
+
+  /** What the shop records of each order, answered as the API does. */
+  async function recordOrders(page: Page) {
+    const orders: unknown[] = []
+    await page.route('**/api/v1/orders', async (route) => {
+      orders.push(route.request().postDataJSON())
+      await route.fulfill({ status: 201, json: { orderNumber: 'R7K2Q9', total: 0 } })
+    })
+    return orders
+  }
+
+  /** From the grid to the cart, the way a visitor goes: the card's button, then the cart's. */
+  async function addToCartAndOpenIt(page: Page, name: string) {
+    await page.goto('/')
+    await page
+      .locator('.card', { hasText: name })
+      .getByRole('button', { name: /adicionar/i })
+      .click()
+    await page.locator('.cart-float').click()
+
+    await expect(page).toHaveURL(/\/cart$/)
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  }
+
+  /** Confirms the order, and returns who WhatsApp was opened to and with what. */
+  async function confirm(page: Page) {
+    await page.getByRole('button', { name: 'Confirmar Pedido' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+
+    const opened = page.waitForEvent('popup')
+    await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click()
+    const whatsApp = await opened
+    await whatsApp.waitForURL(/wa\.me/)
+
+    const url = new URL(whatsApp.url())
+    await whatsApp.close()
+
+    return { to: url.pathname.slice(1), message: url.searchParams.get('text') ?? '' }
+  }
+
+  /** The order is through: back on the storefront, the cart emptied for the next one. */
+  async function expectDone(page: Page) {
+    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/)
+    await expect(page.locator('.cart-float')).toBeVisible()
+    await expect(page.locator('.cart-float .floating-count')).toHaveCount(0)
+  }
+
+  test('picks an item up in store: grid, cart, checkout, WhatsApp, and the order recorded', async ({
+    page,
+  }) => {
+    // A shop that does not ask for a tax id: no document number is typed here.
+    await stubApi(page, { collectTaxId: false })
+    const orders = await recordOrders(page)
+    await catchWhatsApp(page)
+
+    await addToCartAndOpenIt(page, 'Dipirona 500mg')
+    await page.getByLabel('Tipo de entrega').selectOption('pickup')
+    await page.getByRole('link', { name: 'Continuar' }).click()
+
+    await expect(page).toHaveURL(/\/checkout$/)
+    // Nothing to deliver, so no address to ask for.
+    await expect(page.getByLabel('Rua')).toHaveCount(0)
+    await page.getByLabel('Nome completo').fill('Cliente de Teste')
+    await page.locator('#payment-method').selectOption('pix')
+
+    const { to, message } = await confirm(page)
+
+    expect(to).toBe('5545999975299')
+    // WhatsApp's own bold: *...*. The number is the one the API recorded it under.
+    expect(message).toContain('*Farmácia Teste* #R7K2Q9')
+    expect(message).toContain('Nome completo: Cliente de Teste')
+    expect(message).toContain('Retirada no local')
+    expect(message).not.toContain('Endereço de Entrega')
+    expect(message).toContain('Dipirona 500mg x1')
+    expect(message).toContain('Forma de Pagamento: Pix')
+    expect(message).toMatch(/Total: R\$\s?9,90/)
+
+    expect(orders).toEqual([
+      {
+        fulfillmentType: 'pickup',
+        paymentMethod: 'pix',
+        deliveryCity: null,
+        deliveryFee: 0,
+        items: [{ promotionId: 1, name: 'Dipirona 500mg', unitPrice: 9.9, quantity: 1 }],
+      },
+    ])
+    await expectDone(page)
+  })
+
+  test('has an item delivered: address, fee and change in the message, only the city recorded', async ({
+    page,
+  }) => {
+    await stubApi(page, { collectTaxId: false })
+    const orders = await recordOrders(page)
+    await catchWhatsApp(page)
+
+    await addToCartAndOpenIt(page, 'Protetor Solar FPS 50')
+    await page.getByLabel('Tipo de entrega').selectOption('delivery')
+    // Over the shop's R$ 30 minimum, so its R$ 8 fee applies: 39,90 + 8,00.
+    await expect(page.getByText(money('47,90'))).toBeVisible()
+    await page.getByRole('link', { name: 'Continuar' }).click()
+
+    await expect(page).toHaveURL(/\/checkout$/)
+    await page.getByLabel('Nome completo').fill('Cliente de Teste')
+    await page.locator('#payment-method').selectOption('onDelivery')
+    await page.locator('#delivery-payment').selectOption('cash')
+    await page.getByLabel('Troco para quanto?').fill('50')
+    await page.getByLabel('Rua').fill('Rua das Acácias')
+    await page.getByLabel('Número').fill('120')
+    await page.getByLabel('Bairro').fill('Centro')
+    await page.getByLabel('CEP').fill('85875-000')
+    await page.getByLabel('Complemento').fill('Casa 2')
+    // The shop delivers to one city, so it is filled in rather than asked.
+    await expect(page.getByText('Cidade: Santa Terezinha de Itaipu')).toBeVisible()
+
+    const { to, message } = await confirm(page)
+
+    expect(to).toBe('5545999975299')
+    // WhatsApp's own bold: *...*. The number is the one the API recorded it under.
+    expect(message).toContain('*Farmácia Teste* #R7K2Q9')
+    expect(message).toContain('Endereço de Entrega')
+    for (const line of [
+      'Rua: Rua das Acácias',
+      'Número: 120',
+      'Complemento: Casa 2',
+      'Bairro: Centro',
+      'Cidade: Santa Terezinha de Itaipu',
+      'CEP: 85875-000',
+    ]) {
+      expect(message).toContain(line)
+    }
+    expect(message).toContain('Protetor Solar FPS 50 x1')
+    expect(message).toMatch(/Na entrega \(Dinheiro\) - Troco para quanto\? R\$\s?50,00/)
+    expect(message).toMatch(/Total: R\$\s?47,90/)
+
+    expect(orders).toEqual([
+      {
+        fulfillmentType: 'delivery',
+        paymentMethod: 'cash',
+        deliveryCity: 'Santa Terezinha de Itaipu',
+        deliveryFee: 8,
+        items: [{ promotionId: 2, name: 'Protetor Solar FPS 50', unitPrice: 39.9, quantity: 1 }],
+      },
+    ])
+    // The customer stays in the message: the API gets the city and nothing else.
+    expect(JSON.stringify(orders)).not.toMatch(/Cliente de Teste|Acácias|85875|Casa 2/)
+    await expectDone(page)
+  })
+})
+
 test.describe('layout', () => {
   // Run in every project, desktop and phone: nothing should scroll sideways
   // on any of them, and on a phone it is the first thing that breaks.
@@ -925,7 +1105,8 @@ test.describe('layout', () => {
     '/checkout': (page) =>
       expect(page.getByRole('heading', { name: 'Pagamento', exact: true })).toBeVisible(),
     '/contact': (page) => expect(page.getByText('Rua Exemplo, 100').first()).toBeVisible(),
-    '/privacy': (page) => expect(page.getByRole('heading', { name: /privacidade/i })).toBeVisible(),
+    '/about': (page) =>
+      expect(page.getByRole('heading', { name: 'Sobre e Privacidade' })).toBeVisible(),
     '/login': (page) => expect(page.getByLabel('Usuário')).toBeVisible(),
     '/admin': (page) =>
       expect(page.getByText('Protetor Solar FPS 50 com um nome comprido de verdade')).toBeVisible(),
@@ -936,7 +1117,7 @@ test.describe('layout', () => {
     '/admin/settings': (page) => expect(page.locator('#store-name')).toHaveValue('Farmácia Teste'),
   }
 
-  for (const path of ['/', '/cart', '/checkout', '/contact', '/privacy', '/login']) {
+  for (const path of ['/', '/cart', '/checkout', '/contact', '/about', '/login']) {
     test(`${path} fits the screen`, async ({ page }) => {
       await stubApi(page)
       await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ status: 401 }))

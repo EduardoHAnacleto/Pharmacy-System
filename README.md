@@ -75,7 +75,9 @@ adicionar uma — a asserção roda contra o modelo EF mapeado, não contra o te
 código. Os eventos brutos são agregados em `analytics_daily` e apagados após a
 retenção.
 
-A página `/privacy` explica isso ao visitante da loja.
+A página `/about` ("Sobre e Privacidade", no rodapé) explica isso ao visitante da
+loja, junto com quem é a loja e como comprar; o endereço antigo `/privacy` leva
+à mesma página.
 
 ---
 

@@ -80,6 +80,20 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   `text-primary`, o vermelho de "Válida até", o verde de "economize", o selo de
   receita, o rodapé e o selo "Arquivada". Todo texto testado fica acima de 4,5:1.
 
+### Vitrine: página "Sobre e Privacidade"
+
+- **O link "Privacidade" do rodapé virou "Sobre e Privacidade"** e leva a
+  `/about`: quem é a loja — nome, slogan, texto do rodapé, endereço, telefone,
+  e-mail, CNPJ e farmacêutico(a) responsável, cada um só se preenchido —, como
+  comprar nela (o passo de entrega diz retirada, entrega ou as duas, conforme o
+  que a loja oferece) e, em seguida, a política de privacidade de antes. Em
+  português e em inglês. `/privacy` continua levando à mesma página.
+- **E2E de compra completa**, nos cinco navegadores: da vitrine ao carrinho pelo
+  botão flutuante, checkout e confirmação, uma vez com retirada no local (Pix) e
+  outra com entrega (dinheiro com troco, endereço, taxa). Cada uma confere a
+  mensagem aberta no WhatsApp, o pedido registrado na API — com a cidade e nada
+  pessoal — e a volta à vitrine com o carrinho vazio.
+
 ### Revisão de código (correções)
 
 - **Uma loja salva como `en`, `en-AU` ou `en-US` virava português.** A API só

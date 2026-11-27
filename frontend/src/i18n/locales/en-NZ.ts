@@ -195,8 +195,25 @@ export default {
     7: 'Sunday',
   },
 
+  // The "About & Privacy" page (views/AboutView.vue), and the footer's link to it.
+  about: {
+    link: 'About & Privacy',
+    title: 'About & Privacy',
+    shopTitle: 'About the shop',
+    businessNumber: 'Company number',
+    technicalManager: 'Responsible pharmacist',
+    howTitle: 'How to order',
+    steps: {
+      choose: 'Pick the offers you want and add them to your cart.',
+      fulfilBoth: 'In the cart, choose between picking up in store and delivery.',
+      fulfilPickup: 'In the cart, check your items: orders are picked up in store.',
+      fulfilDelivery: 'In the cart, check your items: orders are delivered to your address.',
+      details: 'Enter your name and how you will pay — and your address, for a delivery.',
+      send: 'Confirm: the order goes to the shop, ready, by WhatsApp, and the rest is arranged there.',
+    },
+  },
+
   privacy: {
-    link: 'Privacy',
     title: 'Privacy',
     intro:
       'This shop was built to work without keeping personal data about its customers. This page describes exactly what happens to what you type.',
