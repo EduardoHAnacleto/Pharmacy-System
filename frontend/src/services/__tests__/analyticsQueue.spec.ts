@@ -6,15 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
  */
 async function freshAnalytics() {
   vi.resetModules()
-  const api = (await import('@/services/api')).default
-  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { accepted: 1 } } as never)
+  const post = vi.fn().mockResolvedValue({ ok: true, status: 202 })
+  vi.stubGlobal('fetch', post)
   const analytics = await import('@/services/analytics')
 
   return { analytics, post }
 }
 
 const eventsIn = (post: ReturnType<typeof vi.fn>, call = 0) =>
-  JSON.parse(post.mock.calls[call]![1] as string).events as { eventType: string }[]
+  JSON.parse((post.mock.calls[call]![1] as RequestInit).body as string).events as {
+    eventType: string
+  }[]
 
 describe('analytics queue', () => {
   beforeEach(() => {
@@ -25,6 +27,7 @@ describe('analytics queue', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it('counts a promotion seen twice in one visit once', async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import i18n from '@/i18n'
 import { useCartStore } from '@/stores/cart'
@@ -14,15 +14,32 @@ vi.mock('@/services/analytics', () => ({
 }))
 
 type Callback = (entries: Array<{ isIntersecting: boolean; target: Element }>) => void
-let intersect: Callback = () => {}
+let report: Callback = () => {}
 const unobserve = vi.fn()
 const disconnect = vi.fn()
 
+/** What the grid asked to watch, as a browser would know it. */
+const observed = new Set<Element>()
+
+/**
+ * Plays the browser: reports an element only if it is being watched.
+ *
+ * The previous fake had an empty observe() and the test fed the callback by
+ * hand, so it checked what happens after an intersection the real grid never
+ * produced: it observed its cards before they were rendered, never after, and
+ * a shop with one page of offers recorded no views at all.
+ */
+function intersect(entries: Array<{ isIntersecting: boolean; target: Element }>) {
+  report(entries.filter((entry) => observed.has(entry.target)))
+}
+
 class FakeIntersectionObserver {
   constructor(callback: Callback) {
-    intersect = callback
+    report = callback
   }
-  observe() {}
+  observe(element: Element) {
+    observed.add(element)
+  }
   unobserve = unobserve
   disconnect = disconnect
 }
@@ -73,6 +90,7 @@ describe('ProductGrid behaviour', () => {
     trackPromotionView.mockReset()
     unobserve.mockReset()
     disconnect.mockReset()
+    observed.clear()
   })
 
   afterEach(() => {
@@ -108,8 +126,27 @@ describe('ProductGrid behaviour', () => {
     expect(track).toHaveBeenCalledWith('add_to_cart', 7)
   })
 
-  it('counts a view only when a card is actually on screen, once', () => {
+  it('watches every card it is mounted with, and the ones a later page adds', async () => {
+    // The storefront mounts the grid once the first page is in, so the list
+    // never changes length for a shop with up to twelve offers - and the cards
+    // were only ever observed on a change of length.
+    const wrapper = mountGrid([promotion(1, 30), promotion(2, 30)])
+    await flushPromises()
+
+    const card = (id: number) => wrapper.find(`[data-promotion-id="${id}"]`).element
+    expect([...observed]).toEqual([card(1), card(2)])
+
+    intersect([{ isIntersecting: true, target: card(2) }])
+    expect(trackPromotionView).toHaveBeenCalledWith(2)
+
+    await wrapper.setProps({ products: [promotion(1, 30), promotion(2, 30), promotion(3, 30)] })
+    await flushPromises()
+    expect(observed.has(card(3))).toBe(true)
+  })
+
+  it('counts a view only when a card is actually on screen, once', async () => {
     const wrapper = mountGrid([promotion(5, 30)])
+    await flushPromises()
     const card = wrapper.find('[data-promotion-id="5"]').element
 
     intersect([{ isIntersecting: false, target: card }])

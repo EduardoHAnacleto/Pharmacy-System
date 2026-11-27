@@ -12,12 +12,18 @@
     <div v-else class="row">
       <!-- LIST -->
       <div class="col-lg-8">
+        <!--
+          Wraps: on a phone the controls drop under the product instead of
+          pushing "Remover" past the edge (62-84 px of overflow on a Pixel 7 and
+          an iPhone 14 before). min-width: 0 lets a long name wrap rather than
+          hold the row open.
+        -->
         <div
           v-for="item in cart.items"
           :key="item.id"
-          class="d-flex align-items-center justify-content-between border-bottom py-3"
+          class="d-flex flex-wrap align-items-center justify-content-between gap-3 border-bottom py-3"
         >
-          <div class="d-flex align-items-center gap-3">
+          <div class="d-flex align-items-center gap-3 flex-grow-1" style="min-width: 0">
             <img
               :src="item.imageUrl"
               :alt="item.name"
@@ -25,15 +31,15 @@
               style="width: 80px; height: 80px; object-fit: cover"
             />
 
-            <div>
-              <h6 class="mb-1">{{ item.name }}</h6>
+            <div style="min-width: 0">
+              <h6 class="mb-1 text-break">{{ item.name }}</h6>
               <small class="text-muted">
                 {{ formatMoney(item.price) }}
               </small>
             </div>
           </div>
 
-          <div class="d-flex align-items-center gap-3">
+          <div class="d-flex align-items-center gap-3 ms-auto">
             <!-- QUANTITY -->
             <div class="d-flex align-items-center">
               <button

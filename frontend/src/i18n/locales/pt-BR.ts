@@ -14,6 +14,7 @@ export default {
 
   nav: {
     home: 'Principal',
+    menu: 'Menu',
     cart: 'Carrinho de Compras',
     cartCountOne: '1 item no carrinho',
     cartCount: '{count} itens no carrinho',

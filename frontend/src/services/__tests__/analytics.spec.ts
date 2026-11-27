@@ -1,26 +1,31 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import api, { API_ROOT } from '@/services/api'
+import { API_ROOT } from '@/services/api'
 import { flush, installUnloadFlush, track } from '@/services/analytics'
 
 describe('analytics transport', () => {
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
-  it('posts batches as plain text, so a cross-origin API needs no preflight', async () => {
+  it('posts batches as plain text, in a request that outlives the page', async () => {
     // As application/json every batch cost an OPTIONS round trip to the origin
-    // once the storefront moved to Pages and the API to its own host.
-    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { accepted: 1 } })
+    // once the storefront moved to Pages and the API to its own host. And sent
+    // through axios, a batch in flight as the visitor left was aborted with the
+    // page: it had already left the queue the unload beacon sends.
+    const send = vi.fn().mockResolvedValue({ ok: true, status: 202 })
+    vi.stubGlobal('fetch', send)
 
     track('cart_view')
     await flush()
 
-    expect(post).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledTimes(1)
 
-    const [url, body, config] = post.mock.calls[0]!
-    expect(url).toBe('/analytics/events')
-    expect(JSON.parse(body as string).events[0].eventType).toBe('cart_view')
-    expect(config?.headers?.['Content-Type']).toMatch(/^text\/plain/)
+    const [url, init] = send.mock.calls[0]! as [string, RequestInit]
+    expect(url).toBe(`${API_ROOT}/analytics/events`)
+    expect(init).toMatchObject({ method: 'POST', keepalive: true, credentials: 'omit' })
+    expect((init.headers as Record<string, string>)['Content-Type']).toMatch(/^text\/plain/)
+    expect(JSON.parse(init.body as string).events[0].eventType).toBe('cart_view')
   })
 
   it('beacons the last batch as plain text, to the configured API', () => {

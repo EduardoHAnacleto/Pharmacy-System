@@ -116,7 +116,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCartStore } from '@/stores/cart'
 import { useSettingsStore } from '@/stores/settings'
@@ -264,8 +264,13 @@ function observeCards() {
   }
 }
 
-// The grid grows as more pages load, so newly rendered cards need observing too.
-watch(() => props.products.length, observeCards, { flush: 'post', immediate: true })
+// Once mounted, then again as more pages load and new cards render. Not an
+// `immediate` watch: its first run happens during setup, before the cards
+// exist, and the storefront mounts this grid with its first page already in -
+// so for a shop with up to twelve offers the length never changed afterwards,
+// no card was ever observed, and not one promotion view was recorded.
+onMounted(observeCards)
+watch(() => props.products.length, observeCards, { flush: 'post' })
 
 onBeforeUnmount(() => {
   observer.value?.disconnect()

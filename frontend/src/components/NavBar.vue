@@ -11,20 +11,26 @@
         <span>{{ settings.settings.storeName }}</span>
       </RouterLink>
 
+      <!--
+        Opened and closed by Vue, not by Bootstrap's data-bs-toggle: Bootstrap
+        closes the menu only when its own button is tapped, and in a single-page
+        app the page changes underneath without a reload. On a phone the menu
+        stayed open over every page after the first tap.
+      -->
       <button
         class="navbar-toggler"
         type="button"
-        data-bs-toggle="collapse"
-        data-bs-target="#navbarSupportedContent"
         aria-controls="navbarSupportedContent"
-        aria-expanded="false"
-        :aria-label="t('nav.home')"
+        :aria-expanded="open"
+        :aria-label="t('nav.menu')"
+        @click="open = !open"
       >
         <span class="navbar-toggler-icon"></span>
       </button>
 
-      <div class="collapse navbar-collapse" id="navbarSupportedContent">
-        <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-4">
+      <div id="navbarSupportedContent" class="collapse navbar-collapse" :class="{ show: open }">
+        <!-- Also on a tap of the current page's own link, which changes no route. -->
+        <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-4" @click="open = false">
           <li class="nav-item">
             <RouterLink to="/" class="nav-link" active-class="active">
               {{ t('nav.home') }}
@@ -61,15 +67,26 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCartStore } from '@/stores/cart'
 import { useSettingsStore } from '@/stores/settings'
 
 const { t } = useI18n()
 const settings = useSettingsStore()
+
+/** Whether the collapsed (phone-width) menu is open. */
+const open = ref(false)
+
+// Any navigation closes it - including one from a link in the page itself,
+// such as the cart's "Continuar".
+const route = useRoute()
+watch(
+  () => route.fullPath,
+  () => (open.value = false),
+)
 
 const { itemsCount } = storeToRefs(useCartStore())
 

@@ -11,7 +11,9 @@ import router from './router'
 
 import 'bootstrap/dist/css/bootstrap.min.css'
 import 'bootstrap-icons/font/bootstrap-icons.css'
-import 'bootstrap/dist/js/bootstrap.bundle.min.js'
+// No Bootstrap JavaScript: its one use was the navbar's collapse, which Vue now
+// drives (it could not tell that a single-page app had changed page). Every
+// other interactive piece - the checkout's modal included - is Vue's own.
 
 const app = createApp(App)
 

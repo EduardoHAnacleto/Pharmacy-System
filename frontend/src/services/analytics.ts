@@ -1,4 +1,4 @@
-import api, { API_ROOT } from '@/services/api'
+import { API_ROOT } from '@/services/api'
 
 /**
  * JSON, labelled as plain text.
@@ -101,8 +101,18 @@ export async function flush(): Promise<void> {
   }
 
   try {
-    await api.post('/analytics/events', JSON.stringify({ events }), {
+    // fetch with keepalive, not axios: these events have already left the
+    // queue, so the pagehide beacon below no longer holds them. Sent through
+    // axios - an XMLHttpRequest - a batch still in flight when the visitor
+    // navigated away or closed the tab was aborted with the page, and lost; a
+    // phone in the exploratory session showed it as an aborted POST. A
+    // keepalive request outlives the page, which is what it exists for.
+    await fetch(`${API_ROOT}/analytics/events`, {
+      method: 'POST',
+      body: JSON.stringify({ events }),
       headers: { 'Content-Type': EVENTS_CONTENT_TYPE },
+      keepalive: true,
+      credentials: 'omit',
     })
   } catch {
     // Dropped on purpose rather than retried: stale telemetry is worth less than

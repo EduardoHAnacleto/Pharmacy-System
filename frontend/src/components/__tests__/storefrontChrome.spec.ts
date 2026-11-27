@@ -92,6 +92,49 @@ describe('storefront chrome', () => {
     expect(wrapper.find('.cart-count').attributes('aria-label')).toBe('2 itens no carrinho')
   })
 
+  it('closes the phone menu once a page is chosen, however it was chosen', async () => {
+    // Bootstrap's collapse only closed on its own button: in a single-page app
+    // the page changed underneath and the menu stayed open over it.
+    const r = router()
+    await r.push('/')
+    await r.isReady()
+    const wrapper = mount(App, { global: { plugins: [i18n, r] } })
+
+    const toggler = wrapper.find('button.navbar-toggler')
+    const menu = () => wrapper.find('#navbarSupportedContent')
+
+    expect(toggler.attributes('aria-label')).toBe('Menu')
+    expect(menu().classes()).not.toContain('show')
+
+    await toggler.trigger('click')
+    expect(menu().classes()).toContain('show')
+    expect(toggler.attributes('aria-expanded')).toBe('true')
+
+    // A link in the menu.
+    await wrapper.find('a.cart-link').trigger('click')
+    await flushPromises()
+    expect(r.currentRoute.value.path).toBe('/cart')
+    expect(menu().classes()).not.toContain('show')
+
+    // A navigation from anywhere else, such as a button in the page.
+    await toggler.trigger('click')
+    await r.push('/contact')
+    await flushPromises()
+    expect(menu().classes()).not.toContain('show')
+
+    // The current page's own link changes no route, and still closes it.
+    await toggler.trigger('click')
+    const links = wrapper.findAll('#navbarSupportedContent a.nav-link')
+    await links[links.length - 1]!.trigger('click')
+    await flushPromises()
+    expect(menu().classes()).not.toContain('show')
+
+    // And the button closes what it opened.
+    await toggler.trigger('click')
+    await toggler.trigger('click')
+    expect(menu().classes()).not.toContain('show')
+  })
+
   it('prints nothing for what a shop mid-setup has not filled in', async () => {
     const settings = useSettingsStore()
     Object.assign(settings.settings, {

@@ -1,10 +1,11 @@
 <template>
   <section class="py-4">
     <div class="container">
-      <!-- HEADER -->
-      <div class="d-flex justify-content-between align-items-center mb-4">
-        <h3>{{ t('admin.title') }}</h3>
-        <div class="d-flex gap-2">
+      <!-- HEADER: wraps, so the title and the three buttons never push an
+           iPhone-wide screen sideways (they needed 393 px of its 390). -->
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <h3 class="mb-0">{{ t('admin.title') }}</h3>
+        <div class="d-flex flex-wrap gap-2">
           <RouterLink class="btn btn-outline-primary btn-sm" to="/admin/insights">
             {{ t('nav.insights') }}
           </RouterLink>
