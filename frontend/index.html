@@ -6,6 +6,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0d6efd" />
 
+    <!--
+      DAY OR NIGHT, BEFORE THE FIRST PAINT
+
+      The visitor's saved choice (src/stores/theme.ts) is put on <html> here,
+      before the stylesheets and the app. Left to the app, a night-mode visitor
+      would see every page flash white until the bundle ran. Inline rather than
+      a file: a script in <head> blocks rendering, and a separate one would cost
+      a round trip before anything is drawn. Anything but a saved "dark" is day.
+    -->
+    <script>
+      document.documentElement.setAttribute(
+        'data-bs-theme',
+        /(?:^|;\s*)theme=dark(?:;|$)/.test(document.cookie) ? 'dark' : 'light',
+      )
+    </script>
+
     <title>Promoções</title>
     <meta
       name="description"

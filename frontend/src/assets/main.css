@@ -24,6 +24,20 @@ body {
 :root {
   --brand-primary: #0d6efd;
   --brand-secondary: #198754;
+
+  /*
+   * The brand colour as text (the navbar's hovered links). By day the colour
+   * itself; by night a 40% tint of it (below), the same step Bootstrap takes
+   * from #0d6efd to its dark-mode link colour #6ea8fe. Whatever colour a shop
+   * picked, text in it stays readable on the dark surface - the untinted
+   * default blue fell to 3:1 there. Fills keep the colour as it is: white text
+   * on them is already readable.
+   */
+  --brand-primary-text: var(--brand-primary);
+}
+
+:root[data-bs-theme='dark'] {
+  --brand-primary-text: color-mix(in srgb, var(--brand-primary), white 40%);
 }
 
 .btn-primary,
@@ -81,6 +95,9 @@ a {
  */
 :root {
   --promo-ending: #b02a37;
+
+  /* The same red as text; lightened by night (NIGHT MODE, below). */
+  --promo-ending-text: var(--promo-ending);
 }
 
 .card.promo-ending {
@@ -144,7 +161,7 @@ a {
  * with !important, so both cannot apply and the muted grey would win.
  */
 .promo-ending__validity {
-  color: var(--promo-ending);
+  color: var(--promo-ending-text);
   font-weight: 600;
 }
 
@@ -253,6 +270,86 @@ a {
 }
 
 .results-count__urgent {
-  color: var(--promo-ending);
+  color: var(--promo-ending-text);
   font-weight: 600;
+}
+
+/*
+ * NIGHT MODE
+ *
+ * Bootstrap 5.3 re-colours its surfaces, text, links, forms and tables from
+ * data-bs-theme="dark" on <html> (src/stores/theme.ts). What it leaves alone is
+ * below: colours chosen for a white card, and the outline buttons.
+ *
+ * The shop's own text colours take Bootstrap's dark-mode emphasis tints, each
+ * above 6:1 on the dark card; by day they were 6.5:1 on white and would have
+ * fallen to about 2.5:1 unchanged. The prescription pill gets a dark wash
+ * instead of a cream one that glared off the dark card.
+ */
+:root[data-bs-theme='dark'] {
+  --promo-ending-text: #ea868f;
+  --promo-saved: #75b798;
+  --promo-rx: #ffda6a;
+  --promo-rx-wash: rgba(255, 193, 7, 0.15);
+}
+
+/*
+ * Outline buttons keep their day colours in Bootstrap's dark mode: primary,
+ * secondary and danger fall to about 3:1 on the dark surface, and the dark one
+ * ("Adicionar" on every card) disappears into it. Each takes Bootstrap's own
+ * night tint for its text and border; the dark one turns light, which is what
+ * "dark" means against a dark page. Hover fills keep their day colours.
+ *
+ * Two selectors' worth of specificity, because this file loads before
+ * Bootstrap and a single class would lose to Bootstrap's own on order.
+ */
+[data-bs-theme='dark'] .btn-outline-primary {
+  --bs-btn-color: var(--bs-primary-text-emphasis);
+  --bs-btn-border-color: var(--bs-primary-text-emphasis);
+}
+
+[data-bs-theme='dark'] .btn-outline-secondary {
+  --bs-btn-color: var(--bs-secondary-text-emphasis);
+  --bs-btn-border-color: var(--bs-secondary-text-emphasis);
+}
+
+[data-bs-theme='dark'] .btn-outline-danger {
+  --bs-btn-color: var(--bs-danger-text-emphasis);
+  --bs-btn-border-color: var(--bs-danger-text-emphasis);
+}
+
+/*
+ * The same for the text colour utilities: Bootstrap keeps its day colours
+ * here too, and an error message in .text-danger fell to 3.4:1 by night.
+ * .text-warning is left as it is - its yellow is above 9:1 on the dark page.
+ *
+ * Bootstrap's own tints, not the shop's colours: these classes have always
+ * shown Bootstrap's green and blue by day. The .text-primary and .text-success
+ * rules near the top of this file never applied - Bootstrap's !important
+ * utilities load after them, with the same specificity - so a brand tint here
+ * would make the night disagree with the day.
+ */
+[data-bs-theme='dark'] .text-primary {
+  color: var(--bs-primary-text-emphasis) !important;
+}
+
+[data-bs-theme='dark'] .text-success {
+  color: var(--bs-success-text-emphasis) !important;
+}
+
+[data-bs-theme='dark'] .text-danger {
+  color: var(--bs-danger-text-emphasis) !important;
+}
+
+[data-bs-theme='dark'] .btn-outline-dark {
+  --bs-btn-color: var(--bs-emphasis-color);
+  --bs-btn-border-color: var(--bs-emphasis-color);
+  --bs-btn-hover-color: #000;
+  --bs-btn-hover-bg: var(--bs-emphasis-color);
+  --bs-btn-hover-border-color: var(--bs-emphasis-color);
+  --bs-btn-active-color: #000;
+  --bs-btn-active-bg: var(--bs-emphasis-color);
+  --bs-btn-active-border-color: var(--bs-emphasis-color);
+  --bs-btn-disabled-color: var(--bs-emphasis-color);
+  --bs-btn-disabled-border-color: var(--bs-emphasis-color);
 }

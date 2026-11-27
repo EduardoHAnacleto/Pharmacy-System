@@ -4,6 +4,7 @@ import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import { useCartStore } from '@/stores/cart'
 import { useSettingsStore } from '@/stores/settings'
+import { useThemeStore } from '@/stores/theme'
 import { installUnloadFlush } from '@/services/analytics'
 import i18n from '@/i18n'
 import App from './App.vue'
@@ -23,6 +24,10 @@ app.use(router)
 
 const cart = useCartStore()
 cart.loadFromStorage()
+
+// Day or night: already on <html> from index.html's inline script, before any
+// paint. The store takes over from there and renews the visitor's cookie.
+useThemeStore()
 
 // Queued events are lost when the page unloads unless they are beaconed out,
 // and the last event of a visit is usually the most interesting one.

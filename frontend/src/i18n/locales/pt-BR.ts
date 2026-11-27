@@ -23,6 +23,9 @@ export default {
     admin: 'Administração',
     insights: 'Insights',
     settings: 'Configurações',
+    nightMode: 'Modo noturno',
+    toNight: 'Mudar para o modo noturno',
+    toDay: 'Mudar para o modo diurno',
   },
 
   home: {
@@ -202,6 +205,9 @@ export default {
       'Contamos ações anônimas — visualização de promoção, adição ao carrinho, início de checkout, clique no WhatsApp — usando uma chave aleatória guardada apenas na aba aberta, que desaparece quando você fecha o navegador. Não usamos cookies de rastreamento e não gravamos endereço IP.',
     cartTitle: 'Carrinho',
     cartBody: 'O carrinho é guardado neste navegador por 24 horas e depois descartado.',
+    themeTitle: 'Modo noturno',
+    themeBody:
+      'Se você alternar entre os modos diurno e noturno, a escolha fica num cookie chamado "theme" neste navegador, por até 400 dias desde a última visita. Ele guarda só a palavra "light" ou "dark", não identifica você e só é lido por este site. Enquanto você não escolhe, nenhum cookie é criado.',
     contactTitle: 'Dúvidas',
     contactBody: 'Fale com a loja pelos contatos desta página.',
   },

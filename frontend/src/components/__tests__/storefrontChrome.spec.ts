@@ -104,6 +104,31 @@ describe('storefront chrome', () => {
     expect(wrapper.find('#navbarSupportedContent a.nav-account').exists()).toBe(false)
   })
 
+  it('switches the whole site between day and night from a button beside Login', async () => {
+    document.cookie = 'theme=; Max-Age=0; Path=/'
+    const wrapper = await mountWithRouter(App)
+    const button = wrapper.find('.navbar-end button.nav-theme')
+
+    // One name, pressed or not; the icon shows where a tap goes.
+    expect(button.attributes('aria-label')).toBe('Modo noturno')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    expect(button.attributes('title')).toBe('Mudar para o modo noturno')
+    expect(button.find('i').classes()).toContain('bi-moon-stars')
+    expect(document.documentElement.getAttribute('data-bs-theme')).toBe('light')
+
+    await button.trigger('click')
+
+    expect(document.documentElement.getAttribute('data-bs-theme')).toBe('dark')
+    expect(button.attributes('aria-pressed')).toBe('true')
+    expect(button.attributes('title')).toBe('Mudar para o modo diurno')
+    expect(button.find('i').classes()).toContain('bi-sun')
+
+    await button.trigger('click')
+    expect(document.documentElement.getAttribute('data-bs-theme')).toBe('light')
+
+    document.cookie = 'theme=; Max-Age=0; Path=/'
+  })
+
   it('takes a shopkeeper already signed in straight to the admin', async () => {
     Object.assign(useAuthStore(), { accessToken: 'token', username: 'admin', role: 'Admin' })
 

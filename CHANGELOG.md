@@ -59,6 +59,24 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   aparece se a loja tem número. Nenhum dos dois aparece nas telas do admin. `FloatingActions.vue` substitui `WhatsappFloating.vue`, e o
   contador vem de um só lugar (`useCartCount`), usado também pela barra.
 
+### Vitrine: modo noturno
+
+- **Botão de modo diurno/noturno na barra**, ao lado do Login (uma lua de dia,
+  um sol de noite). Vale para o site inteiro, admin incluído. O padrão é o
+  modo diurno, mesmo num sistema configurado para escuro; o `prefers-color-scheme`
+  que sobrou do modelo do Vue em `base.css` saiu.
+- **A escolha fica num cookie `theme`** (`light`/`dark`, `Max-Age` de 400 dias —
+  o máximo que o Chrome aceita —, `Path=/`, `SameSite=Lax`, `Secure` em https),
+  renovado a cada visita. Nenhum cookie é criado antes de o visitante escolher.
+  A página de Privacidade diz isso.
+- **Sem clarão branco:** um script em linha no `index.html` aplica o tema salvo
+  antes da primeira pintura, antes mesmo de o app carregar.
+- O modo noturno usa o do Bootstrap 5.3 (`data-bs-theme`), com ajustes no que
+  ele não cobre: a barra (`bg-light` → `bg-body-tertiary`), os botões contornados
+  (o "Adicionar" de cada cartão sumia no fundo escuro), `text-danger`/`text-success`/
+  `text-primary`, o vermelho de "Válida até", o verde de "economize", o selo de
+  receita, o rodapé e o selo "Arquivada". Todo texto testado fica acima de 4,5:1.
+
 ### Corrigido
 
 - **Espera de 20–35 s antes do estado de erro** quando a API cai: o cliente
@@ -145,6 +163,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   Vite escutava só em `[::1]`, e o Firefox de vez em quando resolvia `localhost`
   para IPv4 e tinha a conexão recusada — um teste diferente falhando a cada
   rodada. As páginas são esperadas pelo conteúdo, não por `networkidle`.
+- O E2E mede o contraste (WCAG) dos textos no modo noturno, confere o cookie de
+  400 dias após recarregar a página e que o tema salvo já está no `<html>` com
+  o app ainda retido — e falha, com a medida, quando qualquer um desses some.
 - O E2E roda sem abrir janelas (`--headed` ou `--ui` para assistir) e sem o
   botão do Vue DevTools, que flutuava sobre o rodapé e foi o que um teste
   encontrou ao tentar tocar no link "Privacidade".

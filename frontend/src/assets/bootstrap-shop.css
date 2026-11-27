@@ -48,6 +48,23 @@ footer.bg-dark {
   background-color: #212529 !important;
 }
 
+/*
+ * By night the page itself is #212529, and a footer of the same colour stopped
+ * looking like a footer. A shade darker, with a rule along its top edge.
+ */
+[data-bs-theme='dark'] footer.bg-dark {
+  background-color: #121416 !important;
+  border-top: 1px solid var(--bs-border-color);
+}
+
+/*
+ * The "Arquivada" status badge is bg-dark: by night, a dark pill on a dark
+ * table lost its shape and read as loose text. Lifted to the raised surface.
+ */
+[data-bs-theme='dark'] .badge.bg-dark {
+  background-color: var(--bs-secondary-bg) !important;
+}
+
 footer p {
   font-size: 0.875rem;
 }

@@ -537,6 +537,224 @@ test.describe('navigation and floating buttons', () => {
   })
 })
 
+test.describe('day and night', () => {
+  const FOUR_HUNDRED_DAYS = 400 * 24 * 60 * 60
+
+  function theme(page: Page) {
+    return page.evaluate(() => document.documentElement.getAttribute('data-bs-theme'))
+  }
+
+  function bodyBackground(page: Page) {
+    return page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  }
+
+  async function themeCookie(page: Page) {
+    return (await page.context().cookies()).find((cookie) => cookie.name === 'theme')
+  }
+
+  /** The next few days as a floating date, so the card counts down. */
+  function inDays(days: number) {
+    return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10) + 'T00:00:00'
+  }
+
+  /**
+   * WCAG contrast of an element's text against what is actually behind it:
+   * translucent text and backgrounds are composited down to the first opaque
+   * layer. Computed in the page, where the colours are.
+   */
+  async function contrastOf(page: Page, selector: string) {
+    return page
+      .locator(selector)
+      .first()
+      .evaluate((element) => {
+        type Rgba = [number, number, number, number]
+
+        // rgb()/rgba(), and color(srgb ...) for colours made with color-mix().
+        const parse = (value: string): Rgba => {
+          const numbers = (value.match(/[\d.]+/g) ?? []).map(Number)
+          if (value.startsWith('color(')) {
+            const [r = 0, g = 0, b = 0, a = 1] = numbers
+            return [r * 255, g * 255, b * 255, a]
+          }
+          const [r = 0, g = 0, b = 0, a = 1] = numbers
+          return [r, g, b, a]
+        }
+        const over = (top: Rgba, under: Rgba): Rgba => [
+          top[0] * top[3] + under[0] * (1 - top[3]),
+          top[1] * top[3] + under[1] * (1 - top[3]),
+          top[2] * top[3] + under[2] * (1 - top[3]),
+          1,
+        ]
+        const luminance = ([r, g, b]: Rgba) => {
+          const linear = (c: number) => {
+            const s = c / 255
+            return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+          }
+          return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        }
+
+        const layers: Rgba[] = []
+        for (let node: Element | null = element; node; node = node.parentElement) {
+          const layer = parse(getComputedStyle(node).backgroundColor)
+          if (layer[3] > 0) layers.push(layer)
+          if (layer[3] >= 1) break
+        }
+        let background: Rgba = [255, 255, 255, 1]
+        for (const layer of layers.reverse()) background = over(layer, background)
+
+        const text = over(parse(getComputedStyle(element).color), background)
+        const [light, dark] = [luminance(text), luminance(background)].sort((a, b) => b - a)
+
+        return {
+          ratio: Math.round(((light! + 0.05) / (dark! + 0.05)) * 100) / 100,
+          text: getComputedStyle(element).color,
+          background: `rgb(${background.slice(0, 3).map(Math.round).join(', ')})`,
+        }
+      })
+  }
+
+  test('a first visit is day, even on a system set to dark, and sets no cookie', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await stubApi(page)
+    await page.goto('/')
+    await expect(page.getByText('Dipirona 500mg')).toBeVisible()
+
+    expect(await theme(page)).toBe('light')
+    expect(await bodyBackground(page)).toBe('rgb(255, 255, 255)')
+    await expect(page.getByRole('button', { name: 'Modo noturno' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(await themeCookie(page)).toBeUndefined()
+  })
+
+  test('the button switches to night, and the choice outlives a reload for 400 days', async ({
+    page,
+  }) => {
+    await stubApi(page)
+    await page.goto('/')
+    await expect(page.getByText('Dipirona 500mg')).toBeVisible()
+
+    const toggle = page.getByRole('button', { name: 'Modo noturno' })
+    await toggle.click()
+
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(await theme(page)).toBe('dark')
+    expect(await bodyBackground(page)).toBe('rgb(33, 37, 41)')
+
+    const saved = (await themeCookie(page))!
+    expect(saved.value).toBe('dark')
+    expect(saved.path).toBe('/')
+    // SameSite is pinned by the unit test on the cookie string: the WebKit that
+    // Playwright runs on Windows reports every cookie as SameSite=None.
+    // Not a session cookie (expires -1): 400 days from now, give or take the test.
+    expect(Math.abs(saved.expires - (Date.now() / 1000 + FOUR_HUNDRED_DAYS))).toBeLessThan(120)
+
+    await page.reload()
+    await expect(page.getByText('Dipirona 500mg')).toBeVisible()
+    expect(await theme(page)).toBe('dark')
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+
+    // Back to day is a choice too, and is kept as one.
+    await toggle.click()
+    expect(await theme(page)).toBe('light')
+    expect((await themeCookie(page))!.value).toBe('light')
+  })
+
+  test('a saved night is on the page before the app has run', async ({ page, baseURL }) => {
+    // Left to the app, the page would be drawn in day colours first and flash
+    // white on every visit. Held here: the app's own script, so whatever is on
+    // <html> meanwhile came from index.html.
+    await page.context().addCookies([{ name: 'theme', value: 'dark', url: baseURL! }])
+    await stubApi(page)
+
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(/\/(src\/main\.ts|assets\/index-[^/]+\.js)(\?.*)?$/, async (route) => {
+      await held
+      await route.continue()
+    })
+
+    // Not 'domcontentloaded': that waits for the module script being held.
+    // Once the body's #app is parsed, everything in <head> has run.
+    await page.goto('/', { waitUntil: 'commit' })
+    await page.locator('#app').waitFor({ state: 'attached' })
+
+    expect(await theme(page)).toBe('dark')
+    expect(await page.locator('#app').innerHTML()).toBe('')
+
+    release()
+    await expect(page.getByText('Dipirona 500mg')).toBeVisible()
+  })
+
+  test('every colour the shop chose for a white card stays readable at night', async ({
+    page,
+    baseURL,
+  }) => {
+    await page.context().addCookies([{ name: 'theme', value: 'dark', url: baseURL! }])
+    await stubApi(page)
+    // A card with all of it at once: discount, last days, prescription.
+    await page.route(PROMOTIONS_ROUTE, (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              ...promotion(1, 'Dipirona 500mg', 9.9, 14.5),
+              dateEnd: inDays(2),
+              requiresPrescription: true,
+            },
+            promotion(2, 'Protetor Solar FPS 50', 39.9, 59.9),
+          ],
+          page: 1,
+          pageSize: 12,
+          totalItems: 2,
+          hasMore: false,
+        },
+      }),
+    )
+
+    await page.goto('/')
+    await expect(page.getByText('Dipirona 500mg')).toBeVisible()
+    expect(await theme(page)).toBe('dark')
+
+    const texts = [
+      '.promo-name',
+      '.promo-saved',
+      '.promo-ending__validity',
+      '.promo-rx',
+      '.results-count__urgent',
+      '.card small.text-muted',
+      '.card-footer .btn-outline-dark',
+      '.navbar-end .nav-account',
+      '.navbar-end .nav-theme',
+      'footer a',
+    ]
+
+    // Bootstrap's text colours as the other pages use them: errors in the cart
+    // and the checkout, rates in the insights. Sampled here rather than by
+    // driving each page into the state that shows one.
+    const utilities = ['text-danger', 'text-success', 'text-primary', 'text-warning', 'text-muted']
+    await page.evaluate((classes) => {
+      for (const name of classes) {
+        const sample = document.createElement('small')
+        sample.className = `d-block ${name}`
+        sample.dataset.sample = name
+        sample.textContent = name
+        document.querySelector('main, #app')!.appendChild(sample)
+      }
+    }, utilities)
+
+    for (const selector of [...texts, ...utilities.map((name) => `[data-sample="${name}"]`)]) {
+      // Present, or a missing element would pass by measuring nothing.
+      await expect(page.locator(selector).first(), `${selector} on the page`).toBeVisible()
+      const measured = await contrastOf(page, selector)
+      expect(measured.ratio, `${selector}: ${JSON.stringify(measured)}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})
+
 test.describe('layout', () => {
   // Run in every project, desktop and phone: nothing should scroll sideways
   // on any of them, and on a phone it is the first thing that breaks.

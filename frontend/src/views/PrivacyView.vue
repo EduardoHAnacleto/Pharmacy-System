@@ -19,6 +19,9 @@
           <h5 class="mt-4">{{ t('privacy.cartTitle') }}</h5>
           <p>{{ t('privacy.cartBody') }}</p>
 
+          <h5 class="mt-4">{{ t('privacy.themeTitle') }}</h5>
+          <p>{{ t('privacy.themeBody') }}</p>
+
           <h5 class="mt-4">{{ t('privacy.contactTitle') }}</h5>
           <p>{{ t('privacy.contactBody') }}</p>
 

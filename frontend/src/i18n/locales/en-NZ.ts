@@ -23,6 +23,9 @@ export default {
     admin: 'Admin',
     insights: 'Insights',
     settings: 'Settings',
+    nightMode: 'Night mode',
+    toNight: 'Switch to night mode',
+    toDay: 'Switch to day mode',
   },
 
   home: {
@@ -200,6 +203,9 @@ export default {
       'We count anonymous actions — offer viewed, added to cart, checkout started, WhatsApp opened — using a random key held only in this tab, which disappears when you close the browser. We set no tracking cookies and store no IP addresses.',
     cartTitle: 'Cart',
     cartBody: 'Your cart is kept in this browser for 24 hours and then discarded.',
+    themeTitle: 'Night mode',
+    themeBody:
+      'If you switch between day and night mode, your choice is kept in a cookie named "theme" in this browser, for up to 400 days from your last visit. It holds only the word "light" or "dark", does not identify you and is read only by this site. Until you choose, no cookie is set.',
     contactTitle: 'Questions',
     contactBody: 'Get in touch using the contact details on this site.',
   },

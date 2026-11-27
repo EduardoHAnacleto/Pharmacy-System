@@ -1,5 +1,9 @@
 <template>
-  <nav class="navbar navbar-expand-lg navbar-light bg-light">
+  <!--
+    bg-body-tertiary, not bg-light: the same #f8f9fa by day, but it follows
+    night mode, where bg-light stays light.
+  -->
+  <nav class="navbar navbar-expand-lg bg-body-tertiary">
     <div class="container px-3 px-lg-5">
       <RouterLink to="/" class="navbar-brand d-flex align-items-center gap-2 me-2">
         <img
@@ -9,7 +13,7 @@
           class="navbar-logo"
         />
         <!-- Cut with an ellipsis when the row is short: on a phone the name
-             shares it with the account button and the menu toggler. -->
+             shares it with the theme and account buttons and the menu toggler. -->
         <span class="navbar-brand-name">{{ settings.settings.storeName }}</span>
       </RouterLink>
 
@@ -20,6 +24,23 @@
         it is here by the shop's choice, and the footer keeps its link too.
       -->
       <div class="navbar-end d-flex align-items-center gap-2 ms-auto order-lg-last">
+        <!--
+          Day or night, for the whole site. One name and aria-pressed, so a
+          screen reader hears "Modo noturno, pressionado" rather than a label
+          that changes under it; the icon shows where a tap goes - a moon by
+          day, a sun by night - and the tooltip says it in words.
+        -->
+        <button
+          type="button"
+          class="btn btn-outline-secondary nav-theme"
+          :aria-pressed="theme.isDark"
+          :aria-label="t('nav.nightMode')"
+          :title="theme.isDark ? t('nav.toDay') : t('nav.toNight')"
+          @click="theme.toggle()"
+        >
+          <i class="bi" :class="theme.isDark ? 'bi-sun' : 'bi-moon-stars'" aria-hidden="true"></i>
+        </button>
+
         <RouterLink :to="account.to" class="btn btn-outline-primary nav-account">
           <i class="bi bi-person-circle" aria-hidden="true"></i>
           <span>{{ account.label }}</span>
@@ -80,10 +101,12 @@ import { useI18n } from 'vue-i18n'
 import { useCartCount } from '@/composables/useCartCount'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
+import { useThemeStore } from '@/stores/theme'
 
 const { t } = useI18n()
 const settings = useSettingsStore()
 const auth = useAuthStore()
+const theme = useThemeStore()
 
 /** Whether the collapsed (phone-width) menu is open. */
 const open = ref(false)
@@ -145,6 +168,16 @@ const account = computed(() =>
   min-height: 44px;
 }
 
+/* A square of the same height as the account button beside it. */
+.nav-theme {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 1.15rem;
+}
+
 /*
  * Each link a box of its own: separated, with a 44 px target - the size a
  * thumb can hit without catching its neighbour - and the current page filled
@@ -163,14 +196,14 @@ const account = computed(() =>
   padding: 0.5rem 1rem;
   border: 1px solid var(--bs-border-color, #dee2e6);
   border-radius: 0.5rem;
-  background: #fff;
+  background: var(--bs-body-bg, #fff);
   color: var(--bs-body-color, #212529);
 }
 
 .nav-boxes .nav-link:hover,
 .nav-boxes .nav-link:focus-visible {
   border-color: var(--brand-primary, #0d6efd);
-  color: var(--brand-primary, #0d6efd);
+  color: var(--brand-primary-text, #0d6efd);
 }
 
 .nav-boxes .nav-link.active {
