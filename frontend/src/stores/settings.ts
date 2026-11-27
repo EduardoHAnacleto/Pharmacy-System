@@ -204,6 +204,11 @@ export const useSettingsStore = defineStore('settings', {
         }
       }
 
+      // The shop's own name only: after a failed load these are the defaults,
+      // and the title index.html was built with - in the build's language -
+      // says more than an empty one.
+      if (this.error !== null) return
+
       document.title = this.settings.tagline
         ? `${this.settings.storeName} — ${this.settings.tagline}`
         : this.settings.storeName

@@ -65,10 +65,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   um sol de noite). Vale para o site inteiro, admin incluído. O padrão é o
   modo diurno, mesmo num sistema configurado para escuro; o `prefers-color-scheme`
   que sobrou do modelo do Vue em `base.css` saiu.
-- **A escolha fica num cookie `theme`** (`light`/`dark`, `Max-Age` de 400 dias —
-  o máximo que o Chrome aceita —, `Path=/`, `SameSite=Lax`, `Secure` em https),
-  renovado a cada visita. Nenhum cookie é criado antes de o visitante escolher.
-  A página de Privacidade diz isso.
+- **A escolha fica num cookie `storefront_theme`** (`light`/`dark`, `Max-Age` de
+  400 dias — o máximo que o Chrome aceita —, `Path=/`, `SameSite=Lax`, `Secure`
+  em https), renovado a cada visita. Nenhum cookie é criado antes de o visitante
+  escolher. A página de Privacidade diz isso. Não `theme`, que outro app no mesmo
+  domínio poderia usar; e onde cookies não podem ser lidos (um iframe isolado) o
+  site abre de dia em vez de não abrir. No Safari e no iOS, cookies gravados por
+  JavaScript duram no máximo 7 dias sem visita.
 - **Sem clarão branco:** um script em linha no `index.html` aplica o tema salvo
   antes da primeira pintura, antes mesmo de o app carregar.
 - O modo noturno usa o do Bootstrap 5.3 (`data-bs-theme`), com ajustes no que
@@ -76,6 +79,30 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   (o "Adicionar" de cada cartão sumia no fundo escuro), `text-danger`/`text-success`/
   `text-primary`, o vermelho de "Válida até", o verde de "economize", o selo de
   receita, o rodapé e o selo "Arquivada". Todo texto testado fica acima de 4,5:1.
+
+### Revisão de código (correções)
+
+- **Uma loja salva como `en`, `en-AU` ou `en-US` virava português.** A API só
+  aceitava o código exato da lista; agora casa pela língua quando a região não
+  está habilitada (`en-AU` → `en-NZ`), e o `STORE_LOCALE` do primeiro boot é
+  gravado como o deploy escreve, só entre os idiomas habilitados.
+- **Esvaziar "Taxa de entrega" mostrava "Campo obrigatório." sem dizer qual
+  campo** (ou o texto do System.Text.Json, em inglês). O admin agora aponta o
+  campo ("Taxa de entrega: Valor inválido."), o navegador já barra o campo vazio,
+  e a API não expõe mais a mensagem interna do JSON. As frases do model binding do
+  .NET ("The value 'abc' is not valid for Price.") e o erro 500 também passaram
+  pelas traduções.
+- O Login na barra estava com 4,27:1 de contraste na cor padrão; o botão ganhou o
+  fundo da página e passa de 4,5:1 para qualquer cor da loja.
+- Os botões flutuantes apareciam por um instante sobre o admin numa carga direta
+  da página; agora esperam a primeira rota, e o admin é reconhecido pela rota,
+  não pelo prefixo do endereço.
+- "Administração" só para administradores; outra conta logada via o botão e era
+  mandada ao login.
+- Num build em inglês, os padrões do frontend eram português ("Loja", `pt-BR`), e
+  uma falha ao carregar as configurações trocava o título da aba por "Loja".
+- Os testes do frontend não dependem mais de um `VITE_ENABLED_LOCALES` deixado na
+  sessão; a leitura do `.env.cloudsim` aceita aspas e comentários, como o compose.
 
 ### Idiomas: tudo traduzido, e o `.env` escolhe quais existem
 

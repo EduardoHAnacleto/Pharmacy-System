@@ -191,6 +191,7 @@
                 type="number"
                 step="0.01"
                 min="0"
+                required
                 class="form-control"
               />
             </div>
@@ -203,6 +204,7 @@
                 type="number"
                 step="0.01"
                 min="0"
+                required
                 class="form-control"
               />
             </div>

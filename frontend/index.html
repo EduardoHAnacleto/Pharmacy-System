@@ -17,13 +17,19 @@
       before the stylesheets and the app. Left to the app, a night-mode visitor
       would see every page flash white until the bundle ran. Inline rather than
       a file: a script in <head> blocks rendering, and a separate one would cost
-      a round trip before anything is drawn. Anything but a saved "dark" is day.
+      a round trip before anything is drawn. Anything but a saved "dark" is day -
+      including a sandboxed frame that may not read cookies at all, which throws.
     -->
     <script>
-      document.documentElement.setAttribute(
-        'data-bs-theme',
-        /(?:^|;\s*)theme=dark(?:;|$)/.test(document.cookie) ? 'dark' : 'light',
-      )
+      ;(function () {
+        var night = false
+        try {
+          night = /(?:^|;\s*)storefront_theme=dark(?:;|$)/.test(document.cookie)
+        } catch (e) {
+          night = false
+        }
+        document.documentElement.setAttribute('data-bs-theme', night ? 'dark' : 'light')
+      })()
     </script>
 
     <title>%APP_TITLE%</title>

@@ -191,4 +191,26 @@
   <data name="Valor inválido." xml:space="preserve">
     <value>Invalid value.</value>
   </data>
+
+  <!-- Model binding and malformed bodies (LocalizedModelBinding, TextPlainJson) -->
+  <data name="O corpo da requisição é obrigatório." xml:space="preserve">
+    <value>A request body is required.</value>
+  </data>
+  <data name="O valor '{0}' é inválido." xml:space="preserve">
+    <value>The value '{0}' is not valid.</value>
+  </data>
+  <data name="Informe um número." xml:space="preserve">
+    <value>Enter a number.</value>
+  </data>
+  <data name="O corpo da requisição não é um JSON válido." xml:space="preserve">
+    <value>The request body is not valid JSON.</value>
+  </data>
+
+  <!-- Unhandled errors (GlobalExceptionHandler) -->
+  <data name="Erro interno" xml:space="preserve">
+    <value>Internal error</value>
+  </data>
+  <data name="Ocorreu um erro inesperado. Tente novamente." xml:space="preserve">
+    <value>Something unexpected went wrong. Please try again.</value>
+  </data>
 </root>

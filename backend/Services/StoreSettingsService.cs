@@ -195,7 +195,7 @@ namespace Storefront.Api.Services
             settings.FacebookUrl = Clean(request.FacebookUrl);
 
             settings.Currency = request.Currency.Trim().ToUpperInvariant();
-            settings.Locale = _languages.Find(request.Locale.Trim()) ?? request.Locale.Trim();
+            settings.Locale = _languages.Match(request.Locale) ?? request.Locale.Trim();
             settings.DeliveryEnabled = request.DeliveryEnabled;
             settings.PickupEnabled = request.PickupEnabled;
             settings.DeliveryFee = request.DeliveryFee;
@@ -255,7 +255,7 @@ namespace Storefront.Api.Services
         public string? Validate(StoreSettingsUpdateDto request)
         {
             // Only the languages this deployment offers (ENABLED_LOCALES).
-            if (_languages.Find(request.Locale.Trim()) == null)
+            if (_languages.Match(request.Locale) == null)
             {
                 return _localizer[
                     "Idioma não habilitado: {0}. Use um destes: {1}.",

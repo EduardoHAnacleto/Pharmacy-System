@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -8,10 +9,12 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Storefront.Api.Data;
 using Storefront.Api.Infrastructure;
+using Storefront.Api.Localization;
 using Storefront.Api.Options;
 using Storefront.Api.Services;
 using Xunit;
@@ -20,25 +23,54 @@ namespace Storefront.Api.Tests.Unit;
 
 public class GlobalExceptionHandlerTests
 {
+    private static GlobalExceptionHandler Handler() => new(
+        NullLogger<GlobalExceptionHandler>.Instance,
+        EnabledLanguages.FromSetting(null),
+        new StringLocalizer<SharedResource>(new ResourceManagerStringLocalizerFactory(
+            Microsoft.Extensions.Options.Options.Create(new LocalizationOptions { ResourcesPath = "Resources" }),
+            NullLoggerFactory.Instance)));
+
+    private static async Task<string> FailAsync(string? acceptLanguage = null)
+    {
+        var context = new DefaultHttpContext { TraceIdentifier = "trace-123" };
+        context.Request.Method = "POST";
+        context.Request.Path = "/api/v1/orders";
+        if (acceptLanguage != null)
+            context.Request.Headers.AcceptLanguage = acceptLanguage;
+        context.Response.Body = new MemoryStream();
+
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            Assert.True(await Handler().TryHandleAsync(
+                context, new InvalidOperationException("connection string leaked here"), CancellationToken.None));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+
+        Assert.Equal(500, context.Response.StatusCode);
+        context.Response.Body.Position = 0;
+        return await new StreamReader(context.Response.Body).ReadToEndAsync();
+    }
+
     [Fact]
     public async Task AnUnhandledError_BecomesAProblemWithATraceId_AndNoInternals()
     {
         // The log gets the exception; the client gets something to quote.
-        var context = new DefaultHttpContext { TraceIdentifier = "trace-123" };
-        context.Request.Method = "POST";
-        context.Request.Path = "/api/v1/orders";
-        context.Response.Body = new MemoryStream();
+        var body = await FailAsync();
 
-        var handled = await new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance)
-            .TryHandleAsync(context, new InvalidOperationException("connection string leaked here"), CancellationToken.None);
-
-        context.Response.Body.Position = 0;
-        var body = await new StreamReader(context.Response.Body).ReadToEndAsync();
-
-        Assert.True(handled);
-        Assert.Equal(500, context.Response.StatusCode);
         Assert.Contains("trace-123", body);
         Assert.DoesNotContain("connection string", body);
+    }
+
+    [Fact]
+    public async Task TheProblem_IsWorded_InTheLanguageTheRequestAsksFor()
+    {
+        // This handler runs outside UseRequestLanguage, so it reads the header itself.
+        Assert.Contains("Erro interno", await FailAsync());
+        Assert.Contains("Internal error", await FailAsync("en-NZ,en;q=0.9"));
     }
 
     [Fact]
@@ -49,8 +81,7 @@ public class GlobalExceptionHandlerTests
 
         var context = new DefaultHttpContext { RequestAborted = aborted.Token };
 
-        var handled = await new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance)
-            .TryHandleAsync(context, new OperationCanceledException(), CancellationToken.None);
+        var handled = await Handler().TryHandleAsync(context, new OperationCanceledException(), CancellationToken.None);
 
         Assert.False(handled);
     }

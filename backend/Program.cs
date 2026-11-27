@@ -5,8 +5,10 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Localization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using OpenTelemetry.Metrics;
@@ -170,7 +172,19 @@ builder.Services.AddControllers(options =>
     })
     // The validation attributes' ErrorMessages, looked up like every other message.
     .AddDataAnnotationsLocalization(options =>
-        options.DataAnnotationLocalizerProvider = (_, factory) => factory.Create(typeof(SharedResource)));
+        options.DataAnnotationLocalizerProvider = (_, factory) => factory.Create(typeof(SharedResource)))
+    // System.Text.Json's own text for a body that does not parse - a type name, a
+    // byte position, in English - stays out of the response; the error reads
+    // "Valor inválido." in the request's language instead (LocalizedModelBinding).
+    .AddJsonOptions(options => options.AllowInputFormatterExceptionMessages = false)
+    .ConfigureApiBehaviorOptions(options =>
+        options.InvalidModelStateResponseFactory = LocalizedModelBinding.InvalidModelState);
+
+// The model binder's own sentences ("The value 'abc' is not valid for Price."),
+// translatable like the rest. Needs the localizer, so it is set once DI exists.
+builder.Services.AddOptions<MvcOptions>()
+    .Configure<IStringLocalizerFactory>((options, factory) =>
+        options.ModelBindingMessageProvider.UseLocalizedMessages(factory.Create(typeof(SharedResource))));
 
 // No request needs more than the largest image and the form around it. The
 // upload endpoints answer an oversized one themselves, with the reason

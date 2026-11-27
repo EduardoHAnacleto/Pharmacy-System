@@ -106,8 +106,12 @@ Sem Git (nada de CI por enquanto), dá para publicar da sua máquina:
 ```powershell
 cd frontend
 $env:VITE_API_BASE_URL = 'https://api.<domínio>'; $env:VITE_ENABLED_LOCALES = 'pt-BR'; npm run build-only
+Remove-Item Env:VITE_API_BASE_URL, Env:VITE_ENABLED_LOCALES
 npx --yes wrangler@4.168.0 pages deploy dist --project-name storefront
 ```
+
+A remoção das duas variáveis não é cosmética: deixadas na sessão, elas entram no
+próximo build ou teste rodado ali.
 
 Rotas do SPA (`/cart`, `/admin`...) funcionam sem configuração: sem um `404.html`,
 o Pages devolve o `index.html`. O `public/_headers` deixa os arquivos de

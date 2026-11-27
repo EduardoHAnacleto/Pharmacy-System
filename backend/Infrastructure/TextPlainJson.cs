@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Formatters;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 
@@ -63,7 +64,8 @@ namespace Storefront.Api.Infrastructure
             }
             catch (JsonException)
             {
-                context.ModelState.TryAddModelError(context.ModelName, "The body is not valid JSON.");
+                var localizer = http.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
+                context.ModelState.TryAddModelError(context.ModelName, localizer["O corpo da requisição não é um JSON válido."]);
 
                 return await InputFormatterResult.FailureAsync();
             }

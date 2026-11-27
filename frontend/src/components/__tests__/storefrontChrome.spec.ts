@@ -30,7 +30,8 @@ function router() {
       { path: '/contact', component: Blank },
       { path: '/privacy', component: PrivacyView },
       { path: '/login', component: Blank },
-      { path: '/admin', component: Blank },
+      // As the real router marks the admin's routes.
+      { path: '/admin', component: Blank, meta: { requiresAuth: true } },
     ],
   })
 }
@@ -105,7 +106,7 @@ describe('storefront chrome', () => {
   })
 
   it('switches the whole site between day and night from a button beside Login', async () => {
-    document.cookie = 'theme=; Max-Age=0; Path=/'
+    document.cookie = 'storefront_theme=; Max-Age=0; Path=/'
     const wrapper = await mountWithRouter(App)
     const button = wrapper.find('.navbar-end button.nav-theme')
 
@@ -126,7 +127,7 @@ describe('storefront chrome', () => {
     await button.trigger('click')
     expect(document.documentElement.getAttribute('data-bs-theme')).toBe('light')
 
-    document.cookie = 'theme=; Max-Age=0; Path=/'
+    document.cookie = 'storefront_theme=; Max-Age=0; Path=/'
   })
 
   it('takes a shopkeeper already signed in straight to the admin', async () => {
@@ -137,6 +138,15 @@ describe('storefront chrome', () => {
 
     expect(account.attributes('href')).toBe('/admin')
     expect(account.text()).toBe('Administração')
+  })
+
+  it('offers anyone signed in but not an admin the Login they can use, not the admin', async () => {
+    // The admin's routes let in Admins only: "Administração" sent them to /login.
+    Object.assign(useAuthStore(), { accessToken: 'token', username: 'caixa', role: 'Staff' })
+
+    const wrapper = await mountWithRouter(App)
+
+    expect(wrapper.find('a.nav-account').attributes('href')).toBe('/login')
   })
 
   it('floats the cart and WhatsApp in the corner, the cart counting and spelling out its items', async () => {
@@ -166,8 +176,25 @@ describe('storefront chrome', () => {
     // They would sit over the shopkeeper's forms, offering their own shop's cart.
     Object.assign(useSettingsStore().settings, { whatsAppNumber: '5514999990000' })
     const wrapper = await mountWithRouter(App, '/admin')
+    expect(wrapper.find('.floating-actions').exists()).toBe(false)
+
+    // Route matching ignores case; the path prefix check this replaced did not.
+    const shouting = await mountWithRouter(App, '/Admin')
+    expect(shouting.find('.floating-actions').exists()).toBe(false)
+  })
+
+  it('shows them only once the first page is known', async () => {
+    // Before the router resolves its first navigation, `route` is "/", which
+    // matched nothing: a full load of /admin showed both over the admin.
+    Object.assign(useSettingsStore().settings, { whatsAppNumber: '5514999990000' })
+    const r = router()
+    const wrapper = mount(App as never, { global: { plugins: [i18n, r] } })
 
     expect(wrapper.find('.floating-actions').exists()).toBe(false)
+
+    await r.push('/')
+    await flushPromises()
+    expect(wrapper.find('.floating-actions').exists()).toBe(true)
   })
 
   it('leaves the cart button out on the cart page, and only there', async () => {

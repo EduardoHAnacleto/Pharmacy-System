@@ -215,7 +215,7 @@ export default {
     cartBody: 'O carrinho é guardado neste navegador por 24 horas e depois descartado.',
     themeTitle: 'Modo noturno',
     themeBody:
-      'Se você alternar entre os modos diurno e noturno, a escolha fica num cookie chamado "theme" neste navegador, por até 400 dias desde a última visita. Ele guarda só a palavra "light" ou "dark", não identifica você e só é lido por este site. Enquanto você não escolhe, nenhum cookie é criado.',
+      'Se você alternar entre os modos diurno e noturno, a escolha fica num cookie chamado "storefront_theme" neste navegador, por até 400 dias desde a última visita. Ele guarda só a palavra "light" ou "dark", não identifica você e só é lido por este site. Enquanto você não escolhe, nenhum cookie é criado.',
     contactTitle: 'Dúvidas',
     contactBody: 'Fale com a loja pelos contatos desta página.',
   },

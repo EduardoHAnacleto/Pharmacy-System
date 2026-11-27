@@ -81,8 +81,30 @@ namespace Storefront.Api.Localization
         public string? Find(string? locale) =>
             Enabled.FirstOrDefault(l => string.Equals(l, locale, StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>A shop's stored language while it is enabled; the default once it is not.</summary>
-        public string Effective(string? locale) => Find(locale) ?? Default;
+        /// <summary>
+        /// The enabled language <paramref name="locale"/> means: itself, or else the
+        /// enabled one in the same language (<c>en-AU</c> and plain <c>en</c> mean
+        /// <c>en-NZ</c>); null when none is.
+        /// </summary>
+        /// <remarks>
+        /// A shop's language could be stored as written before the list existed -
+        /// from STORE_LOCALE, or from an API that took any tag - and the storefront
+        /// matched it by language. Matching only exact tags turned an <c>en-AU</c>
+        /// shop Portuguese, and the next save of any setting made that permanent.
+        /// </remarks>
+        public string? Match(string? locale)
+        {
+            if (string.IsNullOrWhiteSpace(locale))
+                return null;
+
+            var language = locale.Trim().Split('-')[0];
+
+            return Find(locale.Trim()) ?? Enabled.FirstOrDefault(
+                l => string.Equals(l.Split('-')[0], language, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>A shop's stored language while it (or its language) is enabled; the default once it is not.</summary>
+        public string Effective(string? locale) => Match(locale) ?? Default;
 
         /// <summary>
         /// The language a request's messages are written in: the most preferred
@@ -98,16 +120,9 @@ namespace Storefront.Api.Localization
                 if (string.IsNullOrEmpty(tag) || tag == "*")
                     continue;
 
-                var exact = Find(tag);
-                if (exact != null)
-                    return _cultures[exact];
-
-                var language = tag.Split('-')[0];
-                var sameLanguage = Enabled.FirstOrDefault(
-                    l => string.Equals(l.Split('-')[0], language, StringComparison.OrdinalIgnoreCase));
-
-                if (sameLanguage != null)
-                    return _cultures[sameLanguage];
+                var match = Match(tag);
+                if (match != null)
+                    return _cultures[match];
             }
 
             return _cultures[Default];

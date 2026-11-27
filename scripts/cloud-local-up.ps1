@@ -102,8 +102,17 @@ if ($LASTEXITCODE -ne 0) {
 # same ENABLED_LOCALES the API reads from .env.cloudsim, so the first paint is
 # already in the default one.
 Write-Host 'Building the storefront against the local API...'
-$enabledLocales = (Get-Content $envFile | Where-Object { $_ -match '^ENABLED_LOCALES=' } |
-    Select-Object -Last 1) -replace '^ENABLED_LOCALES=', ''
+# Read the way compose reads it, or the page and the API would disagree: quotes
+# around the value are not part of it, nor is a " # comment" after one.
+# An .env.cloudsim from before the option has no such line: every language.
+$localesLine = Get-Content $envFile | Where-Object { $_ -match '^ENABLED_LOCALES=' } | Select-Object -Last 1
+$enabledLocales = if ($localesLine) { $localesLine.Substring('ENABLED_LOCALES='.Length).Trim() } else { '' }
+if ($enabledLocales -match '^"([^"]*)"' -or $enabledLocales -match "^'([^']*)'") {
+    $enabledLocales = $Matches[1]
+}
+else {
+    $enabledLocales = ($enabledLocales -replace '\s+#.*$', '').Trim()
+}
 Push-Location $frontend
 try {
     $env:VITE_API_BASE_URL = "http://127.0.0.1:$ApiPort"

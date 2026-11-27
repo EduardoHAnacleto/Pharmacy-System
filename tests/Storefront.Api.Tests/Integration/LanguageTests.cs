@@ -91,6 +91,49 @@ public class LanguageTests
     }
 
     [SkippableFact]
+    public async Task ABodyThatDoesNotParse_IsAnInvalidValue_NotSystemTextJsonsEnglish()
+    {
+        // A cleared number field arrives as "": System.Text.Json's own message
+        // named System.Decimal and a byte position, in English, to a shopkeeper.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+        Speak(admin, "en-NZ");
+
+        // camelCase, as the storefront sends it.
+        var body = JsonSerializer.Serialize(Settings(), new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            .Replace("\"deliveryFee\":8", "\"deliveryFee\":\"\"", StringComparison.Ordinal);
+        Assert.Contains("\"deliveryFee\":\"\"", body, StringComparison.Ordinal);
+        var response = await admin.PutAsync(
+            "/api/v1/store-settings", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var errors = problem.RootElement.GetProperty("errors");
+        Assert.Equal("Invalid value.", errors.GetProperty("$.deliveryFee")[0].GetString());
+        Assert.DoesNotContain("System.", errors.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [SkippableFact]
+    public async Task TheModelBinder_SpeaksTheRequestsLanguageToo()
+    {
+        // A form field that is not a number: .NET's "The value 'abc' is not valid
+        // for Price." before, in English whatever the shop's language.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent("Teste"), "Name" },
+            { new StringContent("abc"), "Price" },
+        };
+        var response = await admin.PostAsync("/api/v1/item-promotions", form);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("O valor 'abc' é inválido.", problem.RootElement.GetProperty("errors").GetProperty("Price")[0].GetString());
+    }
+
+    [SkippableFact]
     public async Task TheLanguageDecides_HowAnUploadSizeIsWritten_NotHowAPriceIsRead()
     {
         // The UI culture follows the request; the culture that parses a price

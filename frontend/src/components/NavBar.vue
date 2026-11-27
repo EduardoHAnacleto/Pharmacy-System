@@ -121,11 +121,13 @@ watch(
 
 const { itemsCount, countLabel } = useCartCount()
 
-/** "Login" for a visitor; straight to the admin for a shopkeeper already signed in. */
+/**
+ * "Login" for a visitor; straight to the admin for a shopkeeper already signed
+ * in. An admin, not anyone signed in: the admin's routes let only that role in,
+ * and any other account was offered "Administração" only to be sent to /login.
+ */
 const account = computed(() =>
-  auth.isAuthenticated
-    ? { to: '/admin', label: t('nav.admin') }
-    : { to: '/login', label: t('nav.login') },
+  auth.isAdmin ? { to: '/admin', label: t('nav.admin') } : { to: '/login', label: t('nav.login') },
 )
 </script>
 
@@ -159,6 +161,17 @@ const account = computed(() =>
 
 .navbar-end {
   flex-shrink: 0;
+}
+
+/*
+ * On the page's own colour, not the bar's. An outline button is transparent,
+ * and the shop's colour as text is worked out to read on the page
+ * (utils/brandPalette.ts): on the bar's #f8f9fa, Login in the default blue was
+ * 4.27:1, under the 4.5 text needs. Hover and pressed keep their own fills.
+ */
+.nav-account,
+.nav-theme {
+  --bs-btn-bg: var(--bs-body-bg);
 }
 
 .nav-account {

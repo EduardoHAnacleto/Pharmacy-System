@@ -7,6 +7,10 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: 'jsdom',
+      // The app reads VITE_ENABLED_LOCALES at load (src/i18n/index.ts); one left
+      // set in the shell - by a build command run there before - would change
+      // what every test starts in. A test that needs it stubs it.
+      env: { VITE_ENABLED_LOCALES: '' },
       exclude: [...configDefaults.exclude, 'e2e/**'],
       root: fileURLToPath(new URL('./', import.meta.url)),
 

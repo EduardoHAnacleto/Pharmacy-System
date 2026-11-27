@@ -615,7 +615,7 @@ test.describe('day and night', () => {
   }
 
   async function themeCookie(page: Page) {
-    return (await page.context().cookies()).find((cookie) => cookie.name === 'theme')
+    return (await page.context().cookies()).find((cookie) => cookie.name === 'storefront_theme')
   }
 
   /** The next few days as a floating date, so the card counts down. */
@@ -638,6 +638,10 @@ test.describe('day and night', () => {
       'false',
     )
     expect(await themeCookie(page)).toBeUndefined()
+
+    // Login in the default blue, by day: 4.27:1 when it sat on the bar's grey.
+    const login = await contrastOf(page, '.navbar-end .nav-account')
+    expect(login.ratio, JSON.stringify(login)).toBeGreaterThanOrEqual(4.5)
   })
 
   test('the button switches to night, and the choice outlives a reload for 400 days', async ({
@@ -677,7 +681,7 @@ test.describe('day and night', () => {
     // Left to the app, the page would be drawn in day colours first and flash
     // white on every visit. Held here: the app's own script, so whatever is on
     // <html> meanwhile came from index.html.
-    await page.context().addCookies([{ name: 'theme', value: 'dark', url: baseURL! }])
+    await page.context().addCookies([{ name: 'storefront_theme', value: 'dark', url: baseURL! }])
     await stubApi(page)
 
     let release!: () => void
@@ -703,7 +707,7 @@ test.describe('day and night', () => {
     page,
     baseURL,
   }) => {
-    await page.context().addCookies([{ name: 'theme', value: 'dark', url: baseURL! }])
+    await page.context().addCookies([{ name: 'storefront_theme', value: 'dark', url: baseURL! }])
     await stubApi(page)
     // A card with all of it at once: discount, last days, prescription.
     await page.route(PROMOTIONS_ROUTE, (route) =>
@@ -812,7 +816,7 @@ test.describe("the shop's colours", () => {
         page,
         baseURL,
       }) => {
-        await page.context().addCookies([{ name: 'theme', value: mode, url: baseURL! }])
+        await page.context().addCookies([{ name: 'storefront_theme', value: mode, url: baseURL! }])
         await stubApi(page, {
           primaryColor: hex(shop.primary),
           secondaryColor: hex(shop.secondary),
@@ -842,6 +846,8 @@ test.describe("the shop's colours", () => {
           '[data-sample="success"]',
           '.nav-boxes .nav-link.active',
           '.chip--on',
+          // On the bar's own surface, not the page's.
+          '.navbar-end .nav-account',
         ]) {
           const measured = await contrastOf(page, selector)
           expect(measured.ratio, `${selector}: ${JSON.stringify(measured)}`).toBeGreaterThanOrEqual(

@@ -62,9 +62,21 @@ const whatsAppHref = computed(() => {
  */
 const cartShown = computed(() => route.name !== 'cart')
 
-/** Nothing on the admin screens, and no empty corner when neither button applies. */
+/**
+ * Nothing before the first page is known, nothing on the admin screens, and no
+ * empty corner when neither button applies.
+ *
+ * Until the router has resolved its first navigation, `route` is its start
+ * location - "/", matching nothing - so a full load of /admin, waiting on the
+ * session refresh, showed both buttons over the admin, and /cart its own cart
+ * button while the page's code downloaded. The admin is known by its routes'
+ * meta, not by a path prefix that a differently cased /Admin slipped past.
+ */
 const shown = computed(
-  () => !route.path.startsWith('/admin') && (cartShown.value || whatsAppHref.value !== null),
+  () =>
+    route.matched.length > 0 &&
+    !route.matched.some((record) => record.meta.requiresAuth) &&
+    (cartShown.value || whatsAppHref.value !== null),
 )
 </script>
 

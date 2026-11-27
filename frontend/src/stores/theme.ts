@@ -8,8 +8,12 @@ export type Theme = 'light' | 'dark'
  *
  * index.html reads it too, in the inline script that sets the theme before the
  * first paint: keep the name and the two values in step with that script.
+ *
+ * Not plain "theme": another app on the same domain - one that sets a cookie
+ * with Domain= the parent - could use that name too, and two of them could
+ * make the first paint night and the app day.
  */
-export const THEME_COOKIE = 'theme'
+export const THEME_COOKIE = 'storefront_theme'
 
 /**
  * 400 days, renewed on every visit.
@@ -56,8 +60,21 @@ export function themeCookie(theme: Theme, protocol: string): string {
  * Bootstrap 5.3 re-colours itself from the data-bs-theme attribute on <html>;
  * the shop's own night-mode adjustments hang off the same attribute (main.css).
  */
+/**
+ * document.cookie, or nothing where the page may not touch it - a sandboxed
+ * iframe throws on the read. This store is created before the app mounts, so
+ * an uncaught throw here left the whole shop blank.
+ */
+function cookies(): string {
+  try {
+    return document.cookie
+  } catch {
+    return ''
+  }
+}
+
 export const useThemeStore = defineStore('theme', () => {
-  const saved = readThemeCookie(document.cookie)
+  const saved = readThemeCookie(cookies())
 
   /** Day unless the visitor has chosen night - never the operating system's setting. */
   const theme = ref<Theme>(saved ?? 'light')
@@ -68,7 +85,12 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   function save() {
-    document.cookie = themeCookie(theme.value, window.location.protocol)
+    // Where cookies cannot be written the choice holds for this page only.
+    try {
+      document.cookie = themeCookie(theme.value, window.location.protocol)
+    } catch {
+      // Nothing to keep it in.
+    }
   }
 
   function toggle() {

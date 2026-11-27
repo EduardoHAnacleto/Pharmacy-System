@@ -53,6 +53,23 @@ public class EnabledLanguagesTests
     }
 
     [Theory]
+    [InlineData("en-AU", "en-NZ")]
+    [InlineData("en", "en-NZ")]
+    [InlineData(" pt ", "pt-BR")]
+    [InlineData("fr-FR", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void AStoredLanguage_IsMatchedByItsLanguage_WhenItsRegionIsNotEnabled(string? stored, string? expected)
+    {
+        // Stored as written before the list existed: an en-AU shop is English,
+        // not the default.
+        var languages = EnabledLanguages.FromSetting(null);
+
+        Assert.Equal(expected, languages.Match(stored));
+        Assert.Equal(expected ?? "pt-BR", languages.Effective(stored));
+    }
+
+    [Theory]
     [InlineData("en-NZ", "en-NZ")]
     [InlineData("en-AU,en;q=0.9", "en-NZ")] // by language when the region is not enabled
     [InlineData("fr-FR, pt;q=0.5, en;q=0.8", "en-NZ")] // the most preferred one we have

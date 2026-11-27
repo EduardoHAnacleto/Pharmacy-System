@@ -68,6 +68,19 @@ describe('apiError', () => {
     ).toEqual({ message: 'O nome da categoria é obrigatório.', field: 'Name' })
   })
 
+  it("names the field that failed, not the action's parameter that went missing with it", () => {
+    // What the API answers for a cleared number field.
+    const problem = {
+      response: {
+        data: {
+          errors: { dto: ['Campo obrigatório.'], '$.deliveryFee': ['Valor inválido.'] },
+        },
+      },
+    }
+
+    expect(apiError(problem)).toEqual({ message: 'Valor inválido.', field: '$.deliveryFee' })
+  })
+
   it('finds nothing where there is nothing to show', () => {
     expect(apiError({ response: { data: '' } })).toBeNull()
     expect(apiError({ response: { data: { errors: { Name: [] } } } })).toBeNull()

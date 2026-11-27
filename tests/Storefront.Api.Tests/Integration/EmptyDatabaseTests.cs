@@ -34,6 +34,7 @@ public class EmptyDatabaseTests
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
         services.AddDbContext<AppDbContext>(o => o.UseMySql(connectionString, ServerVersion.Parse("8.0")));
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddSingleton(EnabledLanguages.FromSetting(settings.GetValueOrDefault(EnabledLanguages.SettingName)));
 
         return services.BuildServiceProvider();
     }
@@ -82,6 +83,28 @@ public class EmptyDatabaseTests
 
         Assert.Equal(5, await db.Categories.CountAsync());
         Assert.Equal("owner", (await db.Users.SingleAsync()).Username);
+    }
+
+    [SkippableTheory]
+    [InlineData("en", null, "en-NZ")] // the enabled language it means, as this deployment spells it
+    [InlineData(null, "en-NZ", "en-NZ")] // no STORE_LOCALE, Portuguese not enabled: the default
+    [InlineData("pt-BR", "en-NZ", "en-NZ")] // a language this deployment does not offer
+    public async Task ANewShopsLanguage_IsOneThisDeploymentOffers(
+        string? storeLocale, string? enabledLocales, string expected)
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+
+        await using var provider = Services(await _fixture.CreateFreshDatabaseAsync(), new()
+        {
+            ["Store:Locale"] = storeLocale,
+            [EnabledLanguages.SettingName] = enabledLocales,
+        });
+
+        await DatabaseSeeder.SeedAsync(provider);
+
+        using var scope = provider.CreateScope();
+        var settings = await scope.ServiceProvider.GetRequiredService<AppDbContext>().StoreSettings.SingleAsync();
+        Assert.Equal(expected, settings.Locale);
     }
 
     [SkippableFact]

@@ -35,8 +35,18 @@ public partial class LocalizationTests
     /// <summary>A refusal or an alert written straight into the response.</summary>
     // Verbatim, not raw: the pattern ends in a quote, which a raw literal's
     // closing delimiter would swallow.
-    [GeneratedRegex(@"\b(BadRequest|Unauthorized|NotFound|Conflict|UnprocessableEntity|Rejected|BadRequestObjectResult|ObjectResult)\(\s*\$?@?""|\bMessage\s*=\s*\$?@?""")]
+    [GeneratedRegex(@"\b(BadRequest|Unauthorized|NotFound|Conflict|UnprocessableEntity|Rejected|BadRequestObjectResult|ObjectResult)\(\s*\$?@?""|\b(Message|Title|Detail)\s*=\s*\$?@?""|\bTryAddModelError\([^,]*,\s*\$?@?""")]
     private static partial Regex WrittenOut();
+
+    /// <summary>
+    /// Written-out text that is not for the shop's visitors or shopkeepers:
+    /// relative path, then the line as it reads, trimmed.
+    /// </summary>
+    private static readonly HashSet<string> NotForPeople =
+    [
+        // The Swagger document's own name, for developers reading the API reference.
+        "Program.cs: Title = \"Storefront API\",",
+    ];
 
     private static string FindBackend()
     {
@@ -130,6 +140,7 @@ public partial class LocalizationTests
         var offenders = SourceFiles()
             .SelectMany(file => File.ReadLines(file).Select((line, i) => (file, line, number: i + 1)))
             .Where(l => WrittenOut().IsMatch(l.line) || InterpolatedKey().IsMatch(l.line))
+            .Where(l => !NotForPeople.Contains($"{Path.GetRelativePath(Backend, l.file)}: {l.line.Trim()}"))
             .Select(l => $"{Path.GetRelativePath(Backend, l.file)}:{l.number}: {l.line.Trim()}");
 
         Assert.Empty(offenders);

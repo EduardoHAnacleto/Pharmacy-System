@@ -269,6 +269,7 @@ describe('AdminSettingsView', () => {
         invalid('OpeningHours[1][0].Open', 'Horário deve estar no formato HH:mm.'),
       )
       .mockRejectedValueOnce(invalid('$.somethingElse', 'Valor inválido.'))
+      .mockRejectedValueOnce(invalid('$.deliveryFee', 'Valor inválido.'))
 
     const wrapper = await mountSettings()
     const submit = async () => {
@@ -280,6 +281,8 @@ describe('AdminSettingsView', () => {
     expect(await submit()).toBe('Nome da loja: Use no máximo 100 caracteres.')
     expect(await submit()).toBe('Horário de funcionamento: Horário deve estar no formato HH:mm.')
     expect(await submit()).toBe('Valor inválido.')
+    // A JSON path, as a value that does not parse is keyed.
+    expect(await submit()).toBe('Taxa de entrega: Valor inválido.')
   })
 
   it('locks the WhatsApp field, and says why, when the environment owns the number', async () => {

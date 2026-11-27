@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE, enabledLocales } from '@/i18n'
+
 /** One continuous span the shop is open, as `HH:mm` strings. */
 export interface OpeningRange {
   open: string
@@ -93,10 +95,12 @@ export type StoreSettingsUpdate = StoreSettings
  *
  * A storefront that renders with neutral defaults is worth more than one that
  * shows nothing because a settings request failed, so these values are
- * deliberately generic rather than pharmacy-specific.
+ * deliberately generic rather than pharmacy-specific - and in no language: no
+ * name rather than "Loja", which an English build showed until the shop's own
+ * arrived, and the build's default locale (VITE_ENABLED_LOCALES).
  */
 export const DEFAULT_SETTINGS: StoreSettings = {
-  storeName: 'Loja',
+  storeName: '',
   tagline: null,
   logoUrl: null,
   primaryColor: '#0d6efd',
@@ -116,8 +120,8 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   facebookUrl: null,
 
   currency: 'BRL',
-  locale: 'pt-BR',
-  enabledLocales: ['pt-BR', 'en-NZ'],
+  locale: DEFAULT_LOCALE,
+  enabledLocales: [...enabledLocales.value],
   deliveryEnabled: true,
   pickupEnabled: true,
   deliveryFee: 0,

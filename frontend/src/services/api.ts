@@ -54,7 +54,14 @@ export function apiError(err: unknown): { message: string; field: string | null 
 
   const errors = (data as { errors?: unknown } | null | undefined)?.errors
   if (errors && typeof errors === 'object') {
-    for (const [field, messages] of Object.entries(errors)) {
+    // A field's own error before the one about the whole body. A value that
+    // does not parse yields both: "$.deliveryFee" - which field - and "dto", the
+    // action's parameter, now missing, which says nothing a shopkeeper can use.
+    const entries = Object.entries(errors).sort(
+      ([a], [b]) => Number(isParameterName(a)) - Number(isParameterName(b)),
+    )
+
+    for (const [field, messages] of entries) {
       if (Array.isArray(messages) && typeof messages[0] === 'string') {
         return { message: messages[0], field }
       }
@@ -62,6 +69,15 @@ export function apiError(err: unknown): { message: string; field: string | null 
   }
 
   return null
+}
+
+/**
+ * An action's parameter ("dto", "request") rather than a field: fields come as
+ * the property's name (StoreName, OpeningHours[1][0].Open) or a JSON path
+ * ($.deliveryFee).
+ */
+function isParameterName(key: string): boolean {
+  return /^[a-z]\w*$/.test(key)
 }
 
 /** Requests that must never trigger a refresh attempt, to avoid a loop. */
