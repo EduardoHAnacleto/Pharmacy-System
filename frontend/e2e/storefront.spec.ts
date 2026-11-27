@@ -1096,6 +1096,46 @@ test.describe('layout', () => {
     await expect(menu).toBeHidden()
   })
 
+  test("the hero shows the shop's picture, and its name where there is room", async ({
+    page,
+    isMobile,
+  }) => {
+    // The hero was once cut down to text because the brand above it had pushed
+    // the first offer to 571px of a phone's 844. The brand came back on the
+    // condition that it does not do that again - tried with the longest name
+    // the suite has, which wraps over lines of its own.
+    const name = 'Farmácia e Drogaria Popular do Centro de Santa Terezinha de Itaipu'
+    await stubApi(page, { storeName: name })
+    await page.goto('/')
+    await page.getByText('Dipirona 500mg').waitFor()
+
+    // On a phone the bar above names the shop; a line of its own here cost
+    // half of the first offer (below). The text is there either way.
+    const brand = page.locator('.hero-brand')
+    await expect(brand).toBeVisible({ visible: !isMobile })
+    await expect(brand).toHaveText(name)
+
+    // Drawn, not a broken-image box the same size.
+    const picture = page.locator('.hero-image')
+    await expect(picture).toBeVisible()
+    await expect
+      .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0)
+
+    // At least half of the first offer on the first screen: what a visitor
+    // sees without scrolling, and the half ProductGrid waits for before it
+    // counts the offer as seen. The name's line on an iPhone 14 left 47%.
+    const card = (await page.locator('.card').first().boundingBox())!
+    const screen = page.viewportSize()!.height
+    const shown = (screen - card.y) / card.height
+    expect(
+      shown,
+      `${Math.round(shown * 100)}% of the first offer on screen`,
+    ).toBeGreaterThanOrEqual(0.5)
+
+    await expectToFitTheScreen(page)
+  })
+
   // What each page shows once its data is in: measured before that, a page
   // fits trivially. Waited for by content rather than by network silence,
   // which is the flaky way.

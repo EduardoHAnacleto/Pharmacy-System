@@ -30,6 +30,11 @@ dados, editáveis numa tela de administração.
 
 **Vitrine (público, sem login)**
 
+- Topo com a marca da loja: imagem, título, slogan e o que a loja oferece
+  (retirada, entrega, pedido mínimo); o nome da loja ganha linha própria a partir
+  de 768 px. A imagem ainda é um placeholder e é um arquivo do build, não uma
+  configuração: para usar a arte da loja, coloque-a em `frontend/src/assets/` e
+  troque o import em `HeroBanner.vue`
 - Grade de promoções com scroll infinito, servida do cache da Cloudflare: uma
   alteração no admin aparece para quem abre a loja em até ~1 minuto
 - Busca por nome, filtro por categoria e faixa de preço, cinco ordenações

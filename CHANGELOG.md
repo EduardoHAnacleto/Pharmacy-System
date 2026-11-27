@@ -94,6 +94,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   mensagem aberta no WhatsApp, o pedido registrado na API — com a cidade e nada
   pessoal — e a volta à vitrine com o carrinho vazio.
 
+### Vitrine: a marca da loja no topo
+
+- **O topo da vitrine ganhou uma imagem da loja**, ao lado do título e não acima
+  dele, nas cores da loja. Por enquanto é um placeholder
+  (`src/assets/hero-placeholder.svg`, sem texto, em branco translúcido, que pega
+  a cor de qualquer loja); a arte real entra trocando o import em `HeroBanner.vue`.
+- **A partir de 768 px, o nome da loja tem linha própria** acima do título, por
+  mais longo que seja. No celular, não: medido num iPhone 14, essa linha deixava
+  menos da metade da primeira oferta na tela (47%), e é com metade visível que a
+  vitrine conta a oferta como vista — as visualizações nos Insights cairiam
+  junto. Ali o nome continua na barra de cima, e o topo tem a mesma altura de
+  antes (183 px), agora com a imagem.
+- Um E2E nos cinco navegadores, com o nome mais longo da suíte, exige a imagem
+  carregada, nada vazando para o lado e metade da primeira oferta na tela.
+
 ### Revisão de código (correções)
 
 - **Uma loja salva como `en`, `en-AU` ou `en-US` virava português.** A API só

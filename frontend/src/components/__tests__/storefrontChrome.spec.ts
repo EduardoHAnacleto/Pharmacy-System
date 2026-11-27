@@ -7,6 +7,7 @@ import i18n from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { useSettingsStore } from '@/stores/settings'
+import heroImage from '@/assets/hero-placeholder.svg'
 
 const getHolidays = vi.fn()
 
@@ -346,7 +347,7 @@ describe('storefront chrome', () => {
   })
 })
 
-describe('HeroBanner promises', () => {
+describe('HeroBanner', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
   })
@@ -413,6 +414,28 @@ describe('HeroBanner promises', () => {
 
   it("uses the shop's own tagline when it has one", () => {
     expect(heroWith({ tagline: 'Desde 1990' }).find('.hero-sub').text()).toBe('Desde 1990')
+  })
+
+  it("shows the shop's name and its picture, which a screen reader can skip", () => {
+    const hero = heroWith({ storeName: '  Farmácia São João  ' })
+
+    expect(hero.find('.hero-brand').text()).toBe('Farmácia São João')
+
+    // Whatever the build makes of the file: a placeholder this small is inlined
+    // as a data: URI, a real photo gets a fingerprinted URL.
+    const picture = hero.find('img.hero-image')
+    expect(picture.attributes('src')).toBe(heroImage)
+    // Decorative: the name it would announce is right beside it.
+    expect(picture.attributes('alt')).toBe('')
+  })
+
+  it('keeps the line for the name while the settings are on their way', () => {
+    // The defaults have no name. The line stays, empty, so the title under it
+    // does not jump down when the name arrives.
+    const brand = heroWith({}, { loaded: false }).find('.hero-brand')
+
+    expect(brand.exists()).toBe(true)
+    expect(brand.text()).toBe('')
   })
 })
 
