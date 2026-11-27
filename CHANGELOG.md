@@ -99,7 +99,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - **O topo da vitrine ganhou uma imagem da loja**, ao lado do título e não acima
   dele, nas cores da loja. Por enquanto é um placeholder
   (`src/assets/hero-placeholder.svg`, sem texto, em branco translúcido, que pega
-  a cor de qualquer loja); a arte real entra trocando o import em `HeroBanner.vue`.
+  a cor de qualquer loja); a arte real entra pela configuração (abaixo).
 - **A partir de 768 px, o nome da loja tem linha própria** acima do título, por
   mais longo que seja. No celular, não: medido num iPhone 14, essa linha deixava
   menos da metade da primeira oferta na tela (47%), e é com metade visível que a
@@ -108,6 +108,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   antes (183 px), agora com a imagem.
 - Um E2E nos cinco navegadores, com o nome mais longo da suíte, exige a imagem
   carregada, nada vazando para o lado e metade da primeira oferta na tela.
+- **A imagem do topo é uma configuração da loja**, como o logotipo: campo "URL da
+  imagem do topo" em `/admin/settings`, coluna `store_settings.hero_image_url`
+  (migration `AddHeroImageUrl`, só adiciona uma coluna anulável). Trocar a imagem
+  não pede mais um build.
+  - Aceita um caminho do próprio site (`/topo.jpg`, de `frontend/public/`) ou um
+    endereço http(s) completo. A API recusa `topo.jpg` sem a barra (o navegador
+    resolveria contra a página aberta: funcionaria numa e quebraria na outra),
+    `//outro-site/x.jpg` e qualquer outro esquema; o campo do admin aplica a
+    mesma regra antes de enviar, com a mensagem no próprio campo.
+  - Em branco, aparece o placeholder. Se a imagem não carregar (apagada,
+    renomeada, digitada errado), também: nunca o ícone de imagem quebrada no
+    topo da loja.
+  - Enquanto as configurações não chegam, a imagem fica invisível no próprio
+    espaço, sem deslocar nada; mostrar o placeholder nesse meio tempo faria ele
+    piscar antes da imagem real a cada carregamento.
 
 ### Revisão de código (correções)
 

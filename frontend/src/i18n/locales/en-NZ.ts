@@ -260,6 +260,10 @@ export default {
     storeName: 'Shop name',
     tagline: 'Tagline',
     logoUrl: 'Logo URL',
+    heroImageUrl: 'Hero image URL',
+    heroImageFormat: 'Start with / or with https://',
+    heroImageHint:
+      'A path on this site, such as /hero.jpg, or a full https address. Left blank, the top of the page shows a placeholder.',
     primaryColor: 'Primary colour',
     secondaryColor: 'Secondary colour',
     address: 'Address',

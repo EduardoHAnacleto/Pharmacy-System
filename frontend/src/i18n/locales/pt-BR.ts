@@ -262,6 +262,10 @@ export default {
     storeName: 'Nome da loja',
     tagline: 'Slogan',
     logoUrl: 'URL do logotipo',
+    heroImageUrl: 'URL da imagem do topo',
+    heroImageFormat: 'Comece com / ou com https://',
+    heroImageHint:
+      'Um caminho deste site, como /topo.jpg, ou um endereço https completo. Em branco, o topo mostra uma imagem provisória.',
     primaryColor: 'Cor primária',
     secondaryColor: 'Cor secundária',
     address: 'Endereço',

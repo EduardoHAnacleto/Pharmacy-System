@@ -38,6 +38,13 @@ namespace Storefront.Api.Models
         [Column("logo_url")]
         public string? LogoUrl { get; set; }
 
+        /// <summary>
+        /// The picture beside the title at the top of the storefront: the shop
+        /// front, the counter, the team. Null shows a neutral placeholder.
+        /// </summary>
+        [Column("hero_image_url")]
+        public string? HeroImageUrl { get; set; }
+
         /// <summary>CSS colour, applied as a custom property so the whole UI follows.</summary>
         [Column("primary_color")]
         public string PrimaryColor { get; set; } = "#0d6efd";

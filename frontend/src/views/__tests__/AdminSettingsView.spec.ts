@@ -142,6 +142,7 @@ describe('AdminSettingsView', () => {
       '#store-name': 'Farmácia Nova',
       '#tagline': 'Sempre aberta',
       '#logo-url': 'https://cdn.example/logo.png',
+      '#hero-image-url': '/topo.jpg',
       '#primary-color': '#112233',
       '#secondary-color': '#445566',
       '#address': 'Rua A, 1',
@@ -184,6 +185,7 @@ describe('AdminSettingsView', () => {
       storeName: 'Farmácia Nova',
       tagline: 'Sempre aberta',
       logoUrl: 'https://cdn.example/logo.png',
+      heroImageUrl: '/topo.jpg',
       primaryColor: '#112233',
       secondaryColor: '#445566',
       address: 'Rua A, 1',
@@ -210,6 +212,29 @@ describe('AdminSettingsView', () => {
       technicalManagerLicense: 'CRF-SP 12345',
       footerText: 'Responsável técnico presente.',
     })
+  })
+
+  it("refuses, on the hero picture's own field, an address the API would refuse", async () => {
+    // The API's rule, compiled the way a browser compiles a pattern attribute.
+    // A typo in it would not fail loudly: an invalid pattern is simply ignored.
+    const settings = useSettingsStore()
+    settings.settings = shop()
+    settings.loaded = true
+
+    const wrapper = await mountSettings()
+    const input = wrapper.find<HTMLInputElement>('#hero-image-url')
+    const refused = async (value: string) => {
+      await input.setValue(value)
+      return input.element.validity.patternMismatch
+    }
+
+    expect(await refused('/topo.jpg')).toBe(false)
+    expect(await refused('https://cdn.example/topo.webp')).toBe(false)
+    expect(await refused('topo.jpg')).toBe(true)
+    expect(await refused('//cdn.example/topo.jpg')).toBe(true)
+    expect(await refused('javascript:alert(1)')).toBe(true)
+    // Blank is not a mismatch: it means "use the placeholder".
+    expect(await refused('')).toBe(false)
   })
 
   it('says it is saving while the request is in flight', async () => {

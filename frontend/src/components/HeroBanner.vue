@@ -10,10 +10,25 @@
         <!--
           Beside the words, never above them - see THE FIRST SCREEN below. No alt
           text: the shop's name is right next to it, and a screen reader saying
-          it twice tells nobody anything. A real photo that shows something the
-          words do not (the shop front, the team) would earn one.
+          it twice tells nobody anything. The shop's own photo stays decorative
+          too: the admin has nowhere to describe it, and a stock "photo of the
+          shop" would tell a screen reader nothing either.
+
+          Hidden, in its own box, until the settings have answered: showing the
+          placeholder meanwhile would flash it before the shop's real picture on
+          every cold load. `loaded` turns true on a failed load as well, and the
+          placeholder is the right picture then.
         -->
-        <img class="hero-image" :src="heroImage" alt="" width="400" height="300" decoding="async" />
+        <img
+          class="hero-image"
+          :class="{ 'is-waiting': !settings.loaded }"
+          :src="picture"
+          alt=""
+          width="400"
+          height="300"
+          decoding="async"
+          @error="onPictureError"
+        />
 
         <p class="hero-sub">{{ subtitle }}</p>
 
@@ -27,18 +42,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings'
 import { formatMoney } from '@/utils/format'
 
 /**
- * The shop's picture. A placeholder for now: to use the real one, put the file
- * beside this one in src/assets and import it here instead. Imported rather than
- * served from public/, so the build fingerprints it and a new picture is never
- * hidden behind the old one in a browser's cache.
+ * What shows until the shop sets its own picture (heroImageUrl, on the admin's
+ * settings screen), and whenever that picture fails to load. Imported, so the
+ * build inlines it: it costs no request and cannot itself go missing.
  */
-import heroImage from '@/assets/hero-placeholder.svg'
+import placeholder from '@/assets/hero-placeholder.svg'
 
 /**
  * THE FIRST SCREEN
@@ -68,6 +82,21 @@ const settings = useSettingsStore()
 const brand = computed(() => settings.settings.storeName.trim())
 
 const subtitle = computed(() => settings.settings.tagline?.trim() || t('home.heroSubtitle'))
+
+// The address that failed, rather than a flag: a new address gets its own
+// chance without anything having to reset this.
+const broken = ref<string | null>(null)
+
+const picture = computed(() => {
+  const url = settings.settings.heroImageUrl?.trim()
+
+  return url && url !== broken.value ? url : placeholder
+})
+
+/** A moved or mistyped picture falls back to the placeholder, not a torn icon. */
+function onPictureError() {
+  if (picture.value !== placeholder) broken.value = picture.value
+}
 
 const promises = computed<string[]>(() => {
   // Nothing until the shop's own settings have actually arrived.
@@ -165,6 +194,10 @@ const promises = computed<string[]>(() => {
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: 0.75rem;
+}
+
+.hero-image.is-waiting {
+  visibility: hidden;
 }
 
 .hero-title {

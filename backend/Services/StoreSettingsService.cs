@@ -179,6 +179,7 @@ namespace Storefront.Api.Services
             settings.StoreName = request.StoreName.Trim();
             settings.Tagline = Clean(request.Tagline);
             settings.LogoUrl = Clean(request.LogoUrl);
+            settings.HeroImageUrl = Clean(request.HeroImageUrl);
             settings.PrimaryColor = request.PrimaryColor.Trim();
             settings.SecondaryColor = request.SecondaryColor.Trim();
 
@@ -310,6 +311,7 @@ namespace Storefront.Api.Services
             StoreName = s.StoreName,
             Tagline = s.Tagline,
             LogoUrl = s.LogoUrl,
+            HeroImageUrl = s.HeroImageUrl,
             PrimaryColor = s.PrimaryColor,
             SecondaryColor = s.SecondaryColor,
             Address = s.Address,

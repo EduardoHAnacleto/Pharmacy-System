@@ -20,6 +20,8 @@ export interface StoreSettings {
   storeName: string
   tagline: string | null
   logoUrl: string | null
+  /** The picture beside the hero's title; null shows the placeholder. */
+  heroImageUrl: string | null
   primaryColor: string
   secondaryColor: string
 
@@ -103,6 +105,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   storeName: '',
   tagline: null,
   logoUrl: null,
+  heroImageUrl: null,
   primaryColor: '#0d6efd',
   secondaryColor: '#198754',
 

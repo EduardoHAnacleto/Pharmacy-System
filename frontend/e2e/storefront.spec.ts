@@ -50,6 +50,7 @@ function settings(overrides: Record<string, unknown> = {}) {
     storeName: 'Farmácia Teste',
     tagline: null,
     logoUrl: null,
+    heroImageUrl: null,
     primaryColor: '#0d6efd',
     secondaryColor: '#198754',
     address: 'Rua Exemplo, 100',
@@ -1134,6 +1135,30 @@ test.describe('layout', () => {
     ).toBeGreaterThanOrEqual(0.5)
 
     await expectToFitTheScreen(page)
+  })
+
+  test('the hero shows the picture the settings name, and the placeholder if it will not load', async ({
+    page,
+  }) => {
+    const picture = page.locator('.hero-image')
+    const drawn = () => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)
+
+    // A file from the frontend's public folder, as the admin's hint suggests.
+    await stubApi(page, { heroImageUrl: '/og-image.jpg' })
+    await page.goto('/')
+    await expect(picture).toHaveAttribute('src', '/og-image.jpg')
+    await expect.poll(drawn).toBeGreaterThan(0)
+
+    // Moved, renamed, mistyped: a torn-image icon at the top of the shop is
+    // worse than the placeholder. Refused outright rather than left to the
+    // server, whose SPA fallback would answer with the home page instead.
+    await page.route('**/sumiu.jpg', (route) => route.fulfill({ status: 404 }))
+    await page.route(SETTINGS_ROUTE, (route) =>
+      route.fulfill({ json: settings({ heroImageUrl: '/sumiu.jpg' }) }),
+    )
+    await page.reload()
+    await expect(picture).toHaveAttribute('src', /^data:image\/svg\+xml/)
+    await expect.poll(drawn).toBeGreaterThan(0)
   })
 
   // What each page shows once its data is in: measured before that, a page

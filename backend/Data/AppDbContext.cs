@@ -211,6 +211,7 @@ namespace Storefront.Api.Data
                 entity.Property(e => e.StoreName).HasMaxLength(100);
                 entity.Property(e => e.Tagline).HasMaxLength(200);
                 entity.Property(e => e.LogoUrl).HasMaxLength(255);
+                entity.Property(e => e.HeroImageUrl).HasMaxLength(255);
                 entity.Property(e => e.PrimaryColor).HasMaxLength(20);
                 entity.Property(e => e.SecondaryColor).HasMaxLength(20);
                 entity.Property(e => e.Address).HasMaxLength(200);

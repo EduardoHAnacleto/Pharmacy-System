@@ -41,6 +41,24 @@
               <input id="logo-url" v-model="logoInput" class="form-control" maxlength="255" />
             </div>
 
+            <div class="col-md-6">
+              <label class="form-label" for="hero-image-url">{{ t('admin.heroImageUrl') }}</label>
+              <!-- The API's rule, checked here first so the mistake is pointed at
+                   on its own field rather than in the banner at the top. The
+                   title is what the browser adds to its own "match the requested
+                   format", which on its own does not say which format. -->
+              <input
+                id="hero-image-url"
+                v-model="heroImageInput"
+                class="form-control"
+                maxlength="255"
+                pattern="\s*(/(?!/)|https?://).*"
+                :title="t('admin.heroImageFormat')"
+                aria-describedby="hero-image-hint"
+              />
+              <small id="hero-image-hint" class="form-text">{{ t('admin.heroImageHint') }}</small>
+            </div>
+
             <div class="col-md-3">
               <label class="form-label" for="primary-color">{{ t('admin.primaryColor') }}</label>
               <input
@@ -422,6 +440,7 @@ const error = ref<string | null>(null)
  */
 const taglineInput = nullable('tagline')
 const logoInput = nullable('logoUrl')
+const heroImageInput = nullable('heroImageUrl')
 const addressInput = nullable('address')
 const cityInput = nullable('city')
 const mapInput = nullable('mapQuery')

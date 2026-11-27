@@ -16,6 +16,7 @@ namespace Storefront.Api.DTOs.Store
         public string StoreName { get; set; } = string.Empty;
         public string? Tagline { get; set; }
         public string? LogoUrl { get; set; }
+        public string? HeroImageUrl { get; set; }
         public string PrimaryColor { get; set; } = string.Empty;
         public string SecondaryColor { get; set; } = string.Empty;
 
@@ -126,6 +127,20 @@ namespace Storefront.Api.DTOs.Store
 
         [MaxLength(255)]
         public string? LogoUrl { get; set; }
+
+        /// <summary>
+        /// A path on this site (<c>/hero.jpg</c>, from the frontend's public folder)
+        /// or a full http(s) address. A bare <c>hero.jpg</c> is refused: the browser
+        /// resolves it against whichever page is open, so it would show on one
+        /// address and break on the next. So is <c>//host/x.jpg</c>, which is
+        /// another site's address. Spaces around it are allowed: they are trimmed
+        /// on save, like every other field.
+        /// </summary>
+        [MaxLength(255)]
+        [RegularExpression(
+            @"^\s*(/(?!/)|https?://).*$",
+            ErrorMessage = "Use um caminho que comece com / ou um endereço http(s) completo.")]
+        public string? HeroImageUrl { get; set; }
 
         [Required]
         [MaxLength(20)]

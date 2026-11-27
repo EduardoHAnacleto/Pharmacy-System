@@ -290,6 +290,18 @@ definam; pode ser removida.
 O mesmo vale para o `logoUrl`: a arte da farmácia está em `frontend/public/logoFarma.png`
 e é referenciada pela configuração, não importada pelo bundle.
 
+E para o `heroImageUrl`, a imagem ao lado do título no topo da vitrine
+(`/admin/settings`, "URL da imagem do topo"). Duas formas de servir a imagem:
+
+- **Um endereço https** de onde ela já esteja publicada: basta salvar, sem deploy.
+- **Um arquivo em `frontend/public/`**, referenciado como `/nome.jpg`: o arquivo
+  entra no próximo deploy do frontend (Cloudflare Pages), e só depois disso o
+  caminho passa a existir. Salvo antes, a vitrine mostra o placeholder até o
+  arquivo chegar, nunca uma imagem quebrada.
+
+A imagem é cortada em 4:3 (`object-fit: cover`), exibida a até 176 px de largura;
+algo em torno de 800×600 cobre telas de alta densidade sem pesar.
+
 ---
 
 ## 7. Rotação de credenciais

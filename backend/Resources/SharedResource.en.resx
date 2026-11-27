@@ -142,6 +142,9 @@
   <data name="Informe uma URL completa." xml:space="preserve">
     <value>Enter a full URL.</value>
   </data>
+  <data name="Use um caminho que comece com / ou um endereço http(s) completo." xml:space="preserve">
+    <value>Use a path starting with / or a full http(s) address.</value>
+  </data>
   <data name="A moeda é obrigatória." xml:space="preserve">
     <value>The currency is required.</value>
   </data>

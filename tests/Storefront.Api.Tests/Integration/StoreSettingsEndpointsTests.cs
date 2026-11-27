@@ -172,6 +172,28 @@ public class StoreSettingsEndpointsTests
         Assert.Null(saved!.Tagline);
     }
 
+    [SkippableTheory]
+    [InlineData("/hero.jpg", "/hero.jpg")]
+    [InlineData("  /img/shop front.jpg ", "/img/shop front.jpg")]
+    [InlineData("https://cdn.example/shop.webp", "https://cdn.example/shop.webp")]
+    public async Task Put_ThenGet_ReturnsTheHeroImage(string sent, string stored)
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var client = await AuthenticatedClientAsync();
+
+        var update = Valid();
+        update.HeroImageUrl = sent;
+
+        var response = await client.PutAsJsonAsync("/api/v1/store-settings", update);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+
+        // Anonymous, like the storefront that shows it.
+        using var anonymous = _fixture.CreateClient();
+        var saved = await anonymous.GetFromJsonAsync<StoreSettingsDto>("/api/v1/store-settings");
+
+        Assert.Equal(stored, saved!.HeroImageUrl);
+    }
+
     // ===============================
     // WHATSAPP OVERRIDE FROM THE ENVIRONMENT
     // ===============================
@@ -350,6 +372,11 @@ public class StoreSettingsEndpointsTests
     [InlineData("countryCode", "BRA")]
     [InlineData("whatsAppNumber", "+55 (45) 99997-5299")]
     [InlineData("email", "not-an-email")]
+    // Relative to whichever page is open: fine on the home page, broken elsewhere.
+    [InlineData("heroImageUrl", "hero.jpg")]
+    // Protocol-relative: another site's address, dressed as a path on this one.
+    [InlineData("heroImageUrl", "//cdn.example/hero.jpg")]
+    [InlineData("heroImageUrl", "javascript:alert(1)")]
     public async Task Put_RejectsMalformedValues(string field, string value)
     {
         Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
@@ -364,6 +391,7 @@ public class StoreSettingsEndpointsTests
             case "countryCode": update.CountryCode = value; break;
             case "whatsAppNumber": update.WhatsAppNumber = value; break;
             case "email": update.Email = value; break;
+            case "heroImageUrl": update.HeroImageUrl = value; break;
         }
 
         var response = await client.PutAsJsonAsync("/api/v1/store-settings", update);

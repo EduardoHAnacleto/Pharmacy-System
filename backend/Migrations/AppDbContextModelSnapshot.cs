@@ -620,6 +620,11 @@ namespace Storefront.Api.Migrations
                         .HasColumnType("varchar(300)")
                         .HasColumnName("footer_text");
 
+                    b.Property<string>("HeroImageUrl")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("hero_image_url");
+
                     b.Property<string>("InstagramUrl")
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)")

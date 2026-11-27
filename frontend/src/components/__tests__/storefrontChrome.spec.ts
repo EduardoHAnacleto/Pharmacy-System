@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -7,7 +7,7 @@ import i18n from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { useSettingsStore } from '@/stores/settings'
-import heroImage from '@/assets/hero-placeholder.svg'
+import placeholder from '@/assets/hero-placeholder.svg'
 
 const getHolidays = vi.fn()
 
@@ -416,17 +416,54 @@ describe('HeroBanner', () => {
     expect(heroWith({ tagline: 'Desde 1990' }).find('.hero-sub').text()).toBe('Desde 1990')
   })
 
-  it("shows the shop's name and its picture, which a screen reader can skip", () => {
-    const hero = heroWith({ storeName: '  Farmácia São João  ' })
+  it("shows the shop's name, and the placeholder while it has no picture of its own", () => {
+    const hero = heroWith({ storeName: '  Farmácia São João  ', heroImageUrl: null })
 
     expect(hero.find('.hero-brand').text()).toBe('Farmácia São João')
 
-    // Whatever the build makes of the file: a placeholder this small is inlined
-    // as a data: URI, a real photo gets a fingerprinted URL.
+    // Whatever the build makes of the file: one this small is inlined as a
+    // data: URI.
     const picture = hero.find('img.hero-image')
-    expect(picture.attributes('src')).toBe(heroImage)
+    expect(picture.attributes('src')).toBe(placeholder)
     // Decorative: the name it would announce is right beside it.
     expect(picture.attributes('alt')).toBe('')
+  })
+
+  it("shows the picture the shop's settings name", () => {
+    const picture = heroWith({ heroImageUrl: '  /topo.jpg ' }).find('img.hero-image')
+
+    expect(picture.attributes('src')).toBe('/topo.jpg')
+    expect(picture.classes()).not.toContain('is-waiting')
+  })
+
+  it('falls back to the placeholder when the picture fails, and gives a new address its chance', async () => {
+    const hero = heroWith({ heroImageUrl: '/apagada.jpg' })
+    const picture = hero.find('img.hero-image')
+
+    await picture.trigger('error')
+    expect(picture.attributes('src')).toBe(placeholder)
+
+    // The placeholder failing too has nothing to fall back to: it stays.
+    await picture.trigger('error')
+    expect(picture.attributes('src')).toBe(placeholder)
+
+    // The operator fixes the address on the admin screen.
+    useSettingsStore().settings.heroImageUrl = '/topo.jpg'
+    await nextTick()
+    expect(picture.attributes('src')).toBe('/topo.jpg')
+  })
+
+  it('hides the picture, keeping its box, until the settings have answered', async () => {
+    // Otherwise every cold load would flash the placeholder before the shop's
+    // own picture.
+    const hero = heroWith({}, { loaded: false })
+    const picture = hero.find('img.hero-image')
+
+    expect(picture.classes()).toContain('is-waiting')
+
+    useSettingsStore().loaded = true
+    await nextTick()
+    expect(picture.classes()).not.toContain('is-waiting')
   })
 
   it('keeps the line for the name while the settings are on their way', () => {
