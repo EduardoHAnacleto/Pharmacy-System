@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 /**
  * Storefront flows.
@@ -80,6 +81,24 @@ function settings(overrides: Record<string, unknown> = {}) {
 async function stubApi(page: Page, settingsOverrides: Record<string, unknown> = {}) {
   await page.route(SETTINGS_ROUTE, (route) => route.fulfill({ json: settings(settingsOverrides) }))
 
+  // Every page view reports itself. Unstubbed, each batch went through the dev
+  // server's proxy to a backend that was not there - one logged error per test,
+  // in a suite that still passed. On the context, not the page: the batch left
+  // on navigation goes by sendBeacon from a page already unloading, and a
+  // page-level route no longer sees it.
+  await page
+    .context()
+    .route('**/api/v1/analytics/events', (route) =>
+      route.fulfill({ status: 202, json: { accepted: 1 } }),
+    )
+
+  // The contact page asks a public holiday API and embeds a Google map; a test
+  // must not need the internet, nor wait on a third party.
+  await page.route('https://date.nager.at/**', (route) => route.fulfill({ json: [] }))
+  await page.route('https://www.google.com/maps**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>map</title>' }),
+  )
+
   await page.route(CATEGORIES_ROUTE, (route) =>
     route.fulfill({ json: [{ id: 1, name: 'Genérico' }] }),
   )
@@ -98,6 +117,110 @@ async function stubApi(page: Page, settingsOverrides: Record<string, unknown> = 
       },
     })
   })
+}
+
+/** A signed-in admin, and the reads behind the three admin screens. */
+async function stubAdmin(page: Page) {
+  await page.route('**/api/v1/auth/refresh', (route) =>
+    route.fulfill({
+      json: {
+        accessToken: 'e2e-access-token',
+        expiresAtUtc: '2099-01-01T00:00:00Z',
+        username: 'admin',
+        role: 'Admin',
+      },
+    }),
+  )
+
+  const live = [
+    promotion(1, 'Dipirona 500mg', 9.9, 14.5),
+    promotion(2, 'Protetor Solar FPS 50 com um nome comprido de verdade', 39.9, 59.9),
+  ]
+  const archived = { ...promotion(3, 'Vitamina C', 19.9, 29.9), status: 'Archived' }
+
+  await page.route('**/api/v1/item-promotions/all', (route) => route.fulfill({ json: live }))
+  await page.route('**/api/v1/item-promotions?*', (route) =>
+    route.fulfill({
+      json: { items: [archived], page: 1, pageSize: 24, totalItems: 1, hasMore: false },
+    }),
+  )
+  await page.route('**/api/v1/item-promotions/missing-images/count', (route) =>
+    route.fulfill({ json: { count: 0 } }),
+  )
+
+  await page.route('**/api/v1/analytics/funnel?*', (route) =>
+    route.fulfill({
+      json: {
+        promotionViews: 120,
+        addToCart: 30,
+        checkoutStarted: 12,
+        whatsAppClicks: 10,
+        orders: 9,
+        viewToCartRate: 0.25,
+        cartToCheckoutRate: 0.4,
+        checkoutToHandoffRate: 0.833,
+      },
+    }),
+  )
+  await page.route('**/api/v1/analytics/promotions?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          promotionId: 2,
+          name: 'Protetor Solar FPS 50 com um nome comprido de verdade',
+          status: 'Active',
+          sourcePromotionId: 1,
+          views: 50,
+          addToCart: 10,
+          orderedQuantity: 6,
+          revenue: 239.4,
+          conversionRate: 0.2,
+        },
+      ],
+    }),
+  )
+  await page.route('**/api/v1/analytics/sales?*', (route) =>
+    route.fulfill({
+      json: { orders: 9, revenue: 180, averageOrderValue: 20, pickupOrders: 6, deliveryOrders: 3 },
+    }),
+  )
+  await page.route('**/api/v1/analytics/alerts', (route) =>
+    route.fulfill({
+      json: [{ kind: 'expiring', promotionId: 2, message: '"Protetor Solar" termina em 30/11.' }],
+    }),
+  )
+  await page.route('**/api/v1/exports', (route) =>
+    route.fulfill({ json: ['promotions', 'orders', 'order-items', 'audit-log'] }),
+  )
+}
+
+/**
+ * Fails when the page scrolls sideways: the commonest way a layout breaks on a
+ * phone, and invisible on the desktop it was built on. The message names the
+ * first elements reaching past the edge, which is where to look.
+ */
+async function expectToFitTheScreen(page: Page) {
+  const layout = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth
+    const describe = (element: Element) =>
+      element.tagName.toLowerCase() +
+      (element.id ? `#${element.id}` : '') +
+      (typeof element.className === 'string' && element.className.trim()
+        ? `.${element.className.trim().split(/\s+/).join('.')}`
+        : '')
+
+    const past = [...document.querySelectorAll('body *')]
+      .filter((element) => element.getBoundingClientRect().right > width + 1)
+      .slice(0, 5)
+      .map(describe)
+
+    return { scrollWidth: document.documentElement.scrollWidth, width, past }
+  })
+
+  expect(
+    layout.scrollWidth,
+    `the page is wider than the screen; past the edge: ${layout.past.join(', ')}`,
+  ).toBeLessThanOrEqual(layout.width)
 }
 
 /** Matches a formatted amount regardless of the space Intl puts after the symbol. */
@@ -221,6 +344,30 @@ test.describe('storefront', () => {
     expect(parsed.itemListElement[0].item.offers.priceCurrency).toBe('BRL')
   })
 
+  test('reports the promotions a visitor actually saw', async ({ page }) => {
+    // The grid asked to watch its cards before they existed, so a shop with one
+    // page of offers recorded no promotion views at all - the insights funnel
+    // started at zero, and nothing anywhere said so.
+    await stubApi(page)
+
+    const views: number[] = []
+    await page.context().route('**/api/v1/analytics/events', async (route) => {
+      const { events } = JSON.parse(route.request().postData() ?? '{"events":[]}') as {
+        events: { eventType: string; promotionId?: number }[]
+      }
+      views.push(
+        ...events.filter((e) => e.eventType === 'promotion_view').map((e) => e.promotionId!),
+      )
+      await route.fulfill({ status: 202, json: { accepted: events.length } })
+    })
+
+    await page.goto('/')
+    await page.getByText('Dipirona 500mg').waitFor()
+
+    // Batched: sent after five quiet seconds.
+    await expect.poll(() => views, { timeout: 10_000 }).toContain(1)
+  })
+
   test('states the privacy position to the visitor', async ({ page }) => {
     await stubApi(page)
     await page.goto('/privacy')
@@ -232,6 +379,90 @@ test.describe('storefront', () => {
       page.getByText(/nunca é enviado|não é enviado|somente neste dispositivo/i),
     ).toBeVisible()
   })
+})
+
+test.describe('layout', () => {
+  // Run in every project, desktop and phone: nothing should scroll sideways
+  // on any of them, and on a phone it is the first thing that breaks.
+
+  test('/cart with items in it fits the screen', async ({ page }) => {
+    // The empty cart always fit. With items, each row - photo, name, quantity,
+    // total, "Remover" - pushed 62 to 84 px past a phone's edge.
+    await stubApi(page)
+    await page.goto('/')
+
+    await page.getByText('Protetor Solar FPS 50').waitFor()
+    const add = page.getByRole('button', { name: /adicionar/i })
+    await add.nth(0).click()
+    await add.nth(1).click()
+
+    await page.goto('/cart')
+    await page.getByText('Protetor Solar FPS 50').waitFor()
+
+    await expectToFitTheScreen(page)
+  })
+
+  test('the phone menu closes once a page is chosen', async ({ page, isMobile }) => {
+    // Bootstrap's collapse closed only on its own button; in a single-page app
+    // the page changed underneath and the menu stayed open over it.
+    test.skip(!isMobile, 'The menu only collapses at phone width.')
+
+    await stubApi(page)
+    await page.goto('/')
+
+    const menu = page.locator('#navbarSupportedContent')
+    await page.getByRole('button', { name: 'Menu' }).click()
+    await expect(menu).toBeVisible()
+
+    await menu.getByRole('link', { name: /carrinho/i }).click()
+
+    await expect(page).toHaveURL(/\/cart$/)
+    await expect(menu).toBeHidden()
+  })
+
+  // What each page shows once its data is in: measured before that, a page
+  // fits trivially. Waited for by content rather than by network silence,
+  // which is the flaky way.
+  const ready: Record<string, (page: Page) => Promise<void>> = {
+    '/': (page) => expect(page.getByText('Protetor Solar FPS 50')).toBeVisible(),
+    '/cart': (page) => expect(page.getByRole('heading', { name: 'Meu Carrinho' })).toBeVisible(),
+    '/checkout': (page) =>
+      expect(page.getByRole('heading', { name: 'Pagamento', exact: true })).toBeVisible(),
+    '/contact': (page) => expect(page.getByText('Rua Exemplo, 100').first()).toBeVisible(),
+    '/privacy': (page) => expect(page.getByRole('heading', { name: /privacidade/i })).toBeVisible(),
+    '/login': (page) => expect(page.getByLabel('Usuário')).toBeVisible(),
+    '/admin': (page) =>
+      expect(page.getByText('Protetor Solar FPS 50 com um nome comprido de verdade')).toBeVisible(),
+    '/admin/insights': (page) =>
+      expect(
+        page.getByText('Protetor Solar FPS 50 com um nome comprido de verdade').first(),
+      ).toBeVisible(),
+    '/admin/settings': (page) => expect(page.locator('#store-name')).toHaveValue('Farmácia Teste'),
+  }
+
+  for (const path of ['/', '/cart', '/checkout', '/contact', '/privacy', '/login']) {
+    test(`${path} fits the screen`, async ({ page }) => {
+      await stubApi(page)
+      await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ status: 401 }))
+
+      await page.goto(path)
+      await ready[path]!(page)
+
+      await expectToFitTheScreen(page)
+    })
+  }
+
+  for (const path of ['/admin', '/admin/insights', '/admin/settings']) {
+    test(`${path} fits the screen for a signed-in admin`, async ({ page }) => {
+      await stubApi(page)
+      await stubAdmin(page)
+
+      await page.goto(path)
+      await ready[path]!(page)
+
+      await expectToFitTheScreen(page)
+    })
+  }
 })
 
 test.describe('admin area', () => {

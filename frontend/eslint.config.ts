@@ -25,6 +25,13 @@ export default defineConfigWithVueTs(
   {
     ...pluginPlaywright.configs['flat/recommended'],
     files: ['e2e/**/*.{test,spec}.{js,ts,jsx,tsx}'],
+    rules: {
+      ...pluginPlaywright.configs['flat/recommended'].rules,
+      // The layout tests assert through this helper, which names what overflowed.
+      'playwright/expect-expect': ['warn', { assertFunctionNames: ['expectToFitTheScreen'] }],
+      // A test that only means something at phone width skips itself elsewhere.
+      'playwright/no-skipped-test': ['warn', { allowConditional: true }],
+    },
   },
 
   {
