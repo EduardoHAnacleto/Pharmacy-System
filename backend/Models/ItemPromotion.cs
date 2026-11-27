@@ -23,7 +23,21 @@ namespace Storefront.Api.Models
         /// </summary>
         public string ImagePath { get; set; } = null!;
 
+        /// <summary>
+        /// When the promotion starts, as floating wall-clock time: no zone, not UTC.
+        /// </summary>
+        /// <remarks>
+        /// "1 December, midnight" means midnight wherever it is read. The storefront
+        /// compares it with the visitor's own clock (VisibleAt in PromotionService),
+        /// and the frontend parses it as local time on purpose, so the date it prints
+        /// and the countdown beside it agree (promotionUrgency.ts). Serialising it as
+        /// UTC would print every date a day early west of Greenwich; reading it
+        /// through UTC, as the admin form once did, moved it a day early east of it.
+        /// Kept as DateTimeKind.Unspecified so it goes out with no "Z".
+        /// </remarks>
         public DateTime DateStart { get; set; }
+
+        /// <summary>When the promotion ends, floating like <see cref="DateStart"/>.</summary>
         public DateTime DateEnd { get; set; }
 
         /// <summary>

@@ -411,6 +411,73 @@ public class PromotionLifecycleTests
     }
 
     // ===============================
+    // FLOATING DATES
+    // ===============================
+
+    [SkippableFact]
+    public async Task EveryWrite_EchoesItsDatesExactlyAsALaterReadReturnsThem()
+    {
+        // The window is floating wall-clock time. A write bound with a "Z" used to
+        // answer "2026-12-01T00:00:00Z" while every later read said
+        // "2026-12-01T00:00:00" - and a browser in Brazil prints the first as
+        // 30 November, so the admin list showed the day before after each save.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        static (string Start, string End) DatesOf(System.Text.Json.JsonElement promotion) =>
+            (promotion.GetProperty("dateStart").GetString()!, promotion.GetProperty("dateEnd").GetString()!);
+
+        // The dates exactly as written, compared with a fresh read; returns the id.
+        async Task<int> AssertMatchesARead(HttpResponseMessage written, string expectedStart)
+        {
+            written.EnsureSuccessStatusCode();
+            using var echoed = System.Text.Json.JsonDocument.Parse(await written.Content.ReadAsStringAsync());
+            var id = echoed.RootElement.GetProperty("id").GetInt32();
+
+            using var reading = System.Text.Json.JsonDocument.Parse(
+                await admin.GetStringAsync($"/api/v1/item-promotions/{id}"));
+
+            Assert.Equal(DatesOf(reading.RootElement), DatesOf(echoed.RootElement));
+            Assert.Equal(expectedStart, DatesOf(echoed.RootElement).Start);
+
+            return id;
+        }
+
+        // Create: multipart, as the admin form sends it.
+        var png = new ByteArrayContent(TestData.UniquePng());
+        png.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(TestData.Unique("Datas flutuantes")), "Name" },
+            { new StringContent("9.90"), "Price" },
+            { new StringContent("2026-12-01T00:00:00Z"), "DateStart" },
+            { new StringContent("2026-12-31T00:00:00Z"), "DateEnd" },
+            { new StringContent("1"), "CategoryId" },
+            { new StringContent("default"), "ProductType" },
+            { png, "Image", "promo.png" },
+        };
+        var id = await AssertMatchesARead(
+            await admin.PostAsync("/api/v1/item-promotions", form), "2026-12-01T00:00:00");
+
+        // Update: JSON, with the "Z" the admin form used to put on every date.
+        var updated = await admin.PutAsync($"/api/v1/item-promotions/{id}", new StringContent(
+            """
+            {"name":"Datas flutuantes","price":9.9,"dateStart":"2026-12-02T00:00:00.000Z",
+             "dateEnd":"2026-12-30T00:00:00.000Z","publish":true,"categoryId":1,"productType":"default"}
+            """,
+            Encoding.UTF8,
+            "application/json"));
+        await AssertMatchesARead(updated, "2026-12-02T00:00:00");
+
+        // Reactivate and duplicate share the route's implementation.
+        var duplicated = await admin.PostAsync($"/api/v1/item-promotions/{id}/duplicate", new StringContent(
+            """{"dateStart":"2027-01-05T00:00:00Z","dateEnd":"2027-01-20T00:00:00Z"}""",
+            Encoding.UTF8,
+            "application/json"));
+        await AssertMatchesARead(duplicated, "2027-01-05T00:00:00");
+    }
+
+    // ===============================
     // REPLACE IMAGE
     // ===============================
 

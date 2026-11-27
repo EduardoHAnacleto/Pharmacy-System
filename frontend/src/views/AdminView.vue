@@ -449,6 +449,7 @@ import {
   type Category,
 } from '@/services/itemPromotionService'
 import { formatDate, formatMoney } from '@/utils/format'
+import { fromDateInput, toDateInput } from '@/utils/floatingDate'
 import { discountOf } from '@/utils/promotionPricing'
 import { broadcastLink, endingSoonForBroadcast } from '@/utils/promotionBroadcast'
 import { useSettingsStore } from '@/stores/settings'
@@ -663,8 +664,8 @@ async function create() {
     price: form.price!,
     priceBefore: priceBefore.value,
     image: imageFile.value!,
-    dateStart: form.dateStart,
-    dateEnd: form.dateEnd,
+    dateStart: fromDateInput(form.dateStart),
+    dateEnd: fromDateInput(form.dateEnd),
     publish: form.publish,
     categoryId: form.categoryId!,
     productType: 'default',
@@ -689,8 +690,8 @@ async function saveEdit(id: number) {
     name: form.name,
     price: form.price!,
     priceBefore: priceBefore.value,
-    dateStart: new Date(form.dateStart).toISOString(),
-    dateEnd: new Date(form.dateEnd).toISOString(),
+    dateStart: fromDateInput(form.dateStart),
+    dateEnd: fromDateInput(form.dateEnd),
     publish: form.publish,
     categoryId: form.categoryId!,
     productType: 'default',
@@ -712,8 +713,9 @@ function startEdit(promotion: ItemPromotion) {
   form.name = promotion.name
   form.price = promotion.price
   form.priceBefore = promotion.priceBefore
-  form.dateStart = dateInputValue(promotion.dateStart)
-  form.dateEnd = dateInputValue(promotion.dateEnd)
+  // As written, never through Date: see utils/floatingDate.
+  form.dateStart = toDateInput(promotion.dateStart)
+  form.dateEnd = toDateInput(promotion.dateEnd)
   form.publish = promotion.status !== 'Draft'
   form.categoryId = promotion.categoryId ?? null
   form.requiresPrescription = promotion.requiresPrescription
@@ -731,13 +733,6 @@ function startEdit(promotion: ItemPromotion) {
 
 function cancelEdit() {
   resetForm()
-}
-
-/** `<input type="date">` accepts only `yyyy-MM-dd`. */
-function dateInputValue(value: string): string {
-  const date = new Date(value)
-
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
 }
 
 async function archive(id: number) {
@@ -774,8 +769,8 @@ function windowPayload() {
   if (!start || !end) return null
 
   return {
-    dateStart: new Date(start).toISOString(),
-    dateEnd: new Date(end).toISOString(),
+    dateStart: fromDateInput(start),
+    dateEnd: fromDateInput(end),
     publish: true,
   }
 }

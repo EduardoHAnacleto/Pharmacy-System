@@ -141,8 +141,8 @@ namespace Storefront.Api.Services
                 ImagePath = asset.FilePath,
                 MediaAssetId = asset.Id,
 
-                DateStart = dto.DateStart,
-                DateEnd = dto.DateEnd,
+                DateStart = Floating(dto.DateStart),
+                DateEnd = Floating(dto.DateEnd),
                 RequiresPrescription = dto.RequiresPrescription,
 
                 Status = status,
@@ -191,8 +191,8 @@ namespace Storefront.Api.Services
             promotion.Name = dto.Name;
             promotion.Price = dto.Price;
             promotion.PriceBefore = dto.PriceBefore;
-            promotion.DateStart = dto.DateStart;
-            promotion.DateEnd = dto.DateEnd;
+            promotion.DateStart = Floating(dto.DateStart);
+            promotion.DateEnd = Floating(dto.DateEnd);
             promotion.CategoryId = dto.CategoryId;
             promotion.ProductType = dto.ProductType;
             promotion.RequiresPrescription = dto.RequiresPrescription;
@@ -322,8 +322,8 @@ namespace Storefront.Api.Services
                 ImagePath = source.ImagePath,
                 MediaAssetId = source.MediaAssetId,
 
-                DateStart = dto.DateStart,
-                DateEnd = dto.DateEnd,
+                DateStart = Floating(dto.DateStart),
+                DateEnd = Floating(dto.DateEnd),
 
                 Status = DeriveStatus(dto.Publish, dto.DateStart, dto.DateEnd, DateTime.UtcNow),
                 CategoryId = source.CategoryId,
@@ -580,6 +580,20 @@ namespace Storefront.Api.Services
 
             return PromotionStatus.Active;
         }
+
+        /// <summary>
+        /// A window bound as it is stored: floating wall-clock time, no zone.
+        /// </summary>
+        /// <remarks>
+        /// The ticks are kept - "2026-12-01T00:00:00Z" is stored as midnight of
+        /// 1 December, as it always was - and only the kind is dropped. A value
+        /// bound with a "Z" otherwise left this request's response saying
+        /// "2026-12-01T00:00:00Z" while every later read says
+        /// "2026-12-01T00:00:00", and a browser in Brazil prints the first as
+        /// 30 November. See <see cref="ItemPromotion.DateStart"/>.
+        /// </remarks>
+        private static DateTime Floating(DateTime value) =>
+            DateTime.SpecifyKind(value, DateTimeKind.Unspecified);
 
         private static (int Page, int PageSize) ClampPaging(int page, int pageSize) =>
             (page <= 0 ? 1 : page, pageSize is <= 0 or > 50 ? 12 : pageSize);

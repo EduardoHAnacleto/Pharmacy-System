@@ -63,6 +63,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   arquivo que já não existia. Agora cada reaproveitamento confere se o arquivo
   está lá; se não está, grava de novo com uma chave nova e move para ela todas
   as promoções que usam a imagem.
+- **Editar uma promoção a leste de Greenwich recuava a vigência um dia.** As
+  datas de uma promoção são hora local "flutuante", sem fuso; o formulário de
+  edição as convertia para UTC ao preencher os campos, e na Nova Zelândia
+  01/01 abria como 31/12 — e era gravado assim ao salvar. Agora o formulário lê
+  e envia a data como está escrita (`utils/floatingDate.ts`), e a API devolve
+  numa escrita exatamente o que devolve numa leitura: antes, uma edição salva
+  voltava com um `Z` que fazia a lista do admin, no Brasil, mostrar o dia
+  anterior até recarregar.
 
 ### Testes
 

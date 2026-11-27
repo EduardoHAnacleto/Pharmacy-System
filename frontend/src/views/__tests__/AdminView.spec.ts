@@ -235,6 +235,8 @@ describe('AdminView', () => {
 
     expect(add.mock.calls[1]![0]).toMatchObject({
       name: 'Dipirona',
+      dateStart: '2026-12-01T00:00:00',
+      dateEnd: '2026-12-31T00:00:00',
       price: 9.9,
       priceBefore: null,
       categoryId: 2,
@@ -485,6 +487,48 @@ describe('AdminView', () => {
     expect((wrapper.find('#promotion-start').element as HTMLInputElement).value).toBe('2026-01-01')
   })
 
+  it('keeps an edit on its own dates in a zone ahead of UTC', async () => {
+    // Seen from New Zealand: 1 January opened as 31 December, and saving stored
+    // that, so every edit moved the promotion back a day. Node re-reads TZ when
+    // it is assigned, which is what lets this one test stand east of Greenwich.
+    const zone = process.env.TZ
+    process.env.TZ = 'Pacific/Auckland'
+
+    try {
+      // The trap is real in this zone: the old conversion lands on the day before.
+      expect(new Date('2026-01-01T00:00:00').toISOString().slice(0, 10)).toBe('2025-12-31')
+
+      const store = await mountAdmin((s) => {
+        s.promotions = [
+          promotion(5, { dateStart: '2026-01-01T00:00:00', dateEnd: '2026-12-31T00:00:00' }),
+        ]
+      })
+      const update = vi.spyOn(store, 'updatePromotion').mockResolvedValue(true)
+
+      await button(copy('admin.edit')).trigger('click')
+
+      expect((wrapper.find('#promotion-start').element as HTMLInputElement).value).toBe(
+        '2026-01-01',
+      )
+      expect((wrapper.find('#promotion-end').element as HTMLInputElement).value).toBe('2026-12-31')
+
+      await button(copy('admin.savePromotion')).trigger('click')
+      await flushPromises()
+
+      // Floating, as the API stores and returns them: no "Z" for it to echo back.
+      expect(update).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({
+          dateStart: '2026-01-01T00:00:00',
+          dateEnd: '2026-12-31T00:00:00',
+        }),
+      )
+    } finally {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
+  })
+
   it('keeps an edit open when the update fails', async () => {
     const store = await mountAdmin((s) => {
       s.promotions = [promotion(5)]
@@ -559,7 +603,11 @@ describe('AdminView', () => {
     await button(copy('admin.reactivate')).trigger('click')
     await flushPromises()
 
-    expect(reactivate).toHaveBeenCalledWith(3, expect.objectContaining({ publish: true }))
+    expect(reactivate).toHaveBeenCalledWith(3, {
+      dateStart: '2026-12-01T00:00:00',
+      dateEnd: '2026-12-31T00:00:00',
+      publish: true,
+    })
     // The window is used up: the next action needs its own.
     expect((wrapper.find('#reactivate-start').element as HTMLInputElement).value).toBe('')
 
