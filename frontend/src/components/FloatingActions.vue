@@ -6,7 +6,7 @@
     and offer them their own shop's cart and chat.
   -->
   <div v-if="shown" class="floating-actions">
-    <RouterLink to="/cart" class="floating-action cart-float">
+    <RouterLink v-if="cartShown" to="/cart" class="floating-action cart-float">
       <i class="bi bi-cart3" aria-hidden="true"></i>
       <span v-if="itemsCount > 0" class="floating-count" aria-hidden="true">{{ itemsCount }}</span>
       <!-- Spelled out for a screen reader: the icon and the badge say nothing. -->
@@ -41,8 +41,6 @@ const route = useRoute()
 
 const { itemsCount, countLabel } = useCartCount()
 
-const shown = computed(() => !route.path.startsWith('/admin'))
-
 /**
  * No WhatsApp button when the shop has no number.
  *
@@ -56,6 +54,18 @@ const whatsAppHref = computed(() => {
 
   return `https://wa.me/${number}?text=${encodeURIComponent(t('contact.whatsappGreeting'))}`
 })
+
+/**
+ * The cart's button is left out on the cart itself, where it would only lead
+ * back to the page already open and cover its lines and totals. It is still
+ * there on the checkout, as the way back to change a quantity.
+ */
+const cartShown = computed(() => route.name !== 'cart')
+
+/** Nothing on the admin screens, and no empty corner when neither button applies. */
+const shown = computed(
+  () => !route.path.startsWith('/admin') && (cartShown.value || whatsAppHref.value !== null),
+)
 </script>
 
 <style scoped>

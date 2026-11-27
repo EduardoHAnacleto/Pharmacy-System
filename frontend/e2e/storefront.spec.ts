@@ -486,6 +486,12 @@ test.describe('navigation and floating buttons', () => {
 
     await page.locator('.cart-float').click()
     await expect(page).toHaveURL(/\/cart$/)
+
+    // On the cart itself the button would only lead back here, over the totals;
+    // WhatsApp stays.
+    await expect(page.getByText('Dipirona 500mg')).toBeVisible()
+    await expect(page.locator('.cart-float')).toHaveCount(0)
+    await expect(page.locator('.floating-actions a.whatsapp-float')).toBeVisible()
   })
 
   test('the menu links are separate boxes, each big enough to tap', async ({ page, isMobile }) => {

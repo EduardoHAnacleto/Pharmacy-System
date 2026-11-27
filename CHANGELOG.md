@@ -54,9 +54,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   admin já autenticado, o botão vira "Administração" e leva direto ao painel.
   O link do rodapé continua.
 - **Carrinho e WhatsApp flutuando no canto inferior direito**, sempre na tela
-  e respeitando a área segura do iPhone. O carrinho mostra quantos itens tem;
-  o WhatsApp só aparece se a loja tem número. Nenhum dos dois aparece nas telas
-  do admin. `FloatingActions.vue` substitui `WhatsappFloating.vue`, e o
+  e respeitando a área segura do iPhone. O carrinho mostra quantos itens tem e
+  some na própria página do carrinho, onde só cobriria os totais; o WhatsApp só
+  aparece se a loja tem número. Nenhum dos dois aparece nas telas do admin. `FloatingActions.vue` substitui `WhatsappFloating.vue`, e o
   contador vem de um só lugar (`useCartCount`), usado também pela barra.
 
 ### Corrigido

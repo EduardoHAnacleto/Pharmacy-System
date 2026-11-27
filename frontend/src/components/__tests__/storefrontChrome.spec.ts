@@ -26,7 +26,7 @@ function router() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: Blank },
-      { path: '/cart', component: Blank },
+      { path: '/cart', name: 'cart', component: Blank },
       { path: '/contact', component: Blank },
       { path: '/privacy', component: PrivacyView },
       { path: '/login', component: Blank },
@@ -141,6 +141,26 @@ describe('storefront chrome', () => {
     // They would sit over the shopkeeper's forms, offering their own shop's cart.
     Object.assign(useSettingsStore().settings, { whatsAppNumber: '5514999990000' })
     const wrapper = await mountWithRouter(App, '/admin')
+
+    expect(wrapper.find('.floating-actions').exists()).toBe(false)
+  })
+
+  it('leaves the cart button out on the cart page, and only there', async () => {
+    // It would lead back to the page already open, over its lines and totals.
+    Object.assign(useSettingsStore().settings, { whatsAppNumber: '5514999990000' })
+    const wrapper = await mountWithRouter(App, '/cart')
+
+    expect(wrapper.find('a.cart-float').exists()).toBe(false)
+    expect(wrapper.find('.floating-actions a.whatsapp-float').exists()).toBe(true)
+
+    // Leaving the cart through the bar brings it back.
+    await wrapper.find('#navbarSupportedContent a[href="/contact"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.floating-actions a.cart-float').exists()).toBe(true)
+  })
+
+  it('leaves no empty corner on the cart page of a shop without WhatsApp', async () => {
+    const wrapper = await mountWithRouter(App, '/cart')
 
     expect(wrapper.find('.floating-actions').exists()).toBe(false)
   })
