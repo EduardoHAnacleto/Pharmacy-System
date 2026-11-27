@@ -321,13 +321,16 @@ namespace Storefront.Api.Services
         // ===============================
         public async Task<List<OperationalAlertDto>> GetAlertsAsync(CancellationToken ct = default)
         {
-            var now = DateTime.UtcNow;
-            var soon = now.AddDays(7);
+            // On the shop's clock, by whole days (see PromotionWindow): an end day of
+            // today is still on, and "soon" is the next seven days, as the
+            // storefront's "ending soon" counts them.
+            var today = (await ShopClock.NowAsync(_context, ct)).Date;
+            var afterTheWeek = today.AddDays(8);
             var alerts = new List<OperationalAlertDto>();
 
             var expiringSoon = await _context.ItemPromotions
                 .AsNoTracking()
-                .Where(p => p.Status == PromotionStatus.Active && p.DateEnd > now && p.DateEnd <= soon)
+                .Where(p => p.Status == PromotionStatus.Active && p.DateEnd >= today && p.DateEnd < afterTheWeek)
                 .Select(p => new { p.Id, p.Name, p.DateEnd })
                 .ToListAsync(ct);
 
@@ -340,7 +343,7 @@ namespace Storefront.Api.Services
 
             var expiredButLive = await _context.ItemPromotions
                 .AsNoTracking()
-                .Where(p => p.Status == PromotionStatus.Active && p.DateEnd < now)
+                .Where(p => p.Status == PromotionStatus.Active && p.DateEnd < today)
                 .Select(p => new { p.Id, p.Name })
                 .ToListAsync(ct);
 

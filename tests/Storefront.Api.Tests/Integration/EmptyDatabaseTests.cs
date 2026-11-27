@@ -196,4 +196,38 @@ public class EmptyDatabaseTests
 
         Assert.Empty(settings.OpeningHours);
     }
+
+    // ===============================
+    // THE SHOP'S CLOCK
+    // ===============================
+
+    [SkippableFact]
+    public async Task TheShopClock_ReadsTheShopsZone_AndUtcBeforeThereIsAShop()
+    {
+        // Statuses, the sweep and the alerts read promotion windows on this clock.
+        // Kiritimati is UTC+14, so its date differs from UTC's for most of every
+        // day: a clock that quietly fell back to UTC would show here, at any hour,
+        // where the other tests only notice in the hours the two dates differ.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+
+        await using var provider = Services(await _fixture.CreateFreshDatabaseAsync(), new()
+        {
+            ["Store:TimeZone"] = "Pacific/Kiritimati",
+        });
+
+        using var scope = provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var noShop = await ShopClock.NowAsync(db);
+        Assert.InRange(noShop, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(1));
+
+        await DatabaseSeeder.SeedAsync(provider);
+
+        var shop = await ShopClock.NowAsync(db);
+        var expected = TimeZoneInfo.ConvertTimeFromUtc(
+            DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Pacific/Kiritimati"));
+
+        Assert.InRange(shop, expected.AddMinutes(-1), expected.AddMinutes(1));
+        Assert.InRange((shop - DateTime.UtcNow).TotalHours, 13.9, 14.1);
+    }
 }

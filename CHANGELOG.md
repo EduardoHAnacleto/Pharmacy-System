@@ -71,6 +71,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   numa escrita exatamente o que devolve numa leitura: antes, uma edição salva
   voltava com um `Z` que fazia a lista do admin, no Brasil, mostrar o dia
   anterior até recarregar.
+- **O último dia de uma promoção nunca ia ao ar.** O formulário grava o fim como
+  a meia-noite do dia escolhido, e essa meia-noite era lida como o fim: uma
+  promoção com "Fim" hoje nascia Expirada e fora da vitrine, e o selo "Último
+  dia" nunca aparecia. Agora a promoção vale até o fim do seu último dia, por
+  uma regra só (`PromotionWindow`) na vitrine, no status, na varredura e nos
+  alertas. Status, varredura e alertas passaram a usar o relógio da loja
+  (`StoreSettings.TimeZone`) em vez de UTC, então concordam com a vitrine. As
+  promoções que a regra antiga encerrou com o último dia ainda pela frente são
+  reabertas pela varredura.
 
 ### Testes
 

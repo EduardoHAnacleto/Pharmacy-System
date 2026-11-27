@@ -351,6 +351,10 @@ public class PromotionLifecycleTests
             admin, TestData.Unique("Acabando"), dateStart: Iso(DateTime.UtcNow.AddDays(-1)),
             dateEnd: Iso(DateTime.UtcNow.AddDays(3)));
         var stale = await TestData.CreatePromotionAsync(admin, TestData.Unique("Vencida ativa"));
+        var (_, shopToday) = await TestData.ShopTodayAsync(_fixture);
+        var lastDay = await TestData.CreatePromotionAsync(
+            admin, TestData.Unique("Ultimo dia"), dateStart: TestData.Day(shopToday.AddDays(-5)),
+            dateEnd: TestData.Day(shopToday));
         var inverted = await TestData.CreatePromotionAsync(admin, TestData.Unique("Preco invertido"));
         var orphan = await TestData.CreatePromotionAsync(
             admin, TestData.Unique("Sem arquivo"), image: TestData.UniquePng());
@@ -361,9 +365,11 @@ public class PromotionLifecycleTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+            // Two days back, not one: the end's whole day counts, and "yesterday"
+            // in UTC can still be today on the shop's clock.
             await db.ItemPromotions.Where(p => p.Id == stale.Id).ExecuteUpdateAsync(s => s
                 .SetProperty(p => p.DateStart, DateTime.UtcNow.AddDays(-10))
-                .SetProperty(p => p.DateEnd, DateTime.UtcNow.AddDays(-1))
+                .SetProperty(p => p.DateEnd, DateTime.UtcNow.AddDays(-2))
                 .SetProperty(p => p.Status, PromotionStatus.Active));
 
             await db.ItemPromotions.Where(p => p.Id == inverted.Id).ExecuteUpdateAsync(s => s
@@ -378,6 +384,9 @@ public class PromotionLifecycleTests
 
         Assert.Contains(alerts!, a => a.Kind == "expiring" && a.PromotionId == expiring.Id);
         Assert.Contains(alerts!, a => a.Kind == "expired-still-active" && a.PromotionId == stale.Id);
+        // Its last day is today: about to end, not already over.
+        Assert.Contains(alerts!, a => a.Kind == "expiring" && a.PromotionId == lastDay.Id);
+        Assert.DoesNotContain(alerts!, a => a.Kind == "expired-still-active" && a.PromotionId == lastDay.Id);
         Assert.Contains(alerts!, a => a.Kind == "price-not-a-discount" && a.PromotionId == inverted.Id);
         Assert.Contains(alerts!, a => a.Kind == "missing-image");
     }
@@ -408,6 +417,43 @@ public class PromotionLifecycleTests
 
         Assert.False(second.ImageMissing);
         Assert.False(restored!.ImageMissing);
+    }
+
+    // ===============================
+    // THE LAST DAY
+    // ===============================
+
+    [SkippableFact]
+    public async Task APromotionEndingToday_IsActiveAndOnTheStorefront_AndOneEndedYesterdayIsNot()
+    {
+        // Seen on 2026-11-27 at 00:21 in Sao Paulo: created with today as its end,
+        // a promotion was born Expired and the storefront did not list it. The
+        // form stores the end's midnight, and that midnight was read as the end.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+        using var visitor = _fixture.CreateClient();
+
+        var (zone, today) = await TestData.ShopTodayAsync(_fixture);
+        var batch = Guid.NewGuid().ToString("N")[..8];
+
+        var endsToday = await TestData.CreatePromotionAsync(
+            admin, $"Ultimo dia {batch}", dateStart: TestData.Day(today.AddDays(-3)), dateEnd: TestData.Day(today));
+        var endedYesterday = await TestData.CreatePromotionAsync(
+            admin, $"Acabou ontem {batch}", dateStart: TestData.Day(today.AddDays(-3)),
+            dateEnd: TestData.Day(today.AddDays(-1)));
+
+        Assert.Equal(PromotionStatus.Active, endsToday.Status);
+        Assert.Equal(PromotionStatus.Expired, endedYesterday.Status);
+
+        // A visitor in the shop's own zone, as the storefront asks.
+        var listed = await visitor.GetFromJsonAsync<PagedResultDto<ItemPromotionResponseDto>>(
+            $"/api/v1/item-promotions/active?page=1&pageSize=50&timeZone={Uri.EscapeDataString(zone)}"
+            + $"&filter.search={batch}");
+        var all = await visitor.GetFromJsonAsync<List<ItemPromotionResponseDto>>("/api/v1/item-promotions/active/all");
+
+        Assert.Equal([endsToday.Id], listed!.Items.Select(p => p.Id));
+        Assert.Contains(all!, p => p.Id == endsToday.Id);
+        Assert.DoesNotContain(all!, p => p.Id == endedYesterday.Id);
     }
 
     // ===============================

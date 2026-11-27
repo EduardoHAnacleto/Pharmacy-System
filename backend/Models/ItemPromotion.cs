@@ -37,7 +37,11 @@ namespace Storefront.Api.Models
         /// </remarks>
         public DateTime DateStart { get; set; }
 
-        /// <summary>When the promotion ends, floating like <see cref="DateStart"/>.</summary>
+        /// <summary>
+        /// The promotion's last day, floating like <see cref="DateStart"/>: it runs
+        /// through the whole of this date, whatever time of day is stored with it.
+        /// </summary>
+        /// <remarks>See <see cref="PromotionWindow"/>.</remarks>
         public DateTime DateEnd { get; set; }
 
         /// <summary>
@@ -105,12 +109,7 @@ namespace Storefront.Api.Models
         [Column("updated_at")]
         public DateTime? UpdatedAt { get; set; }
 
-        /// <summary>
-        /// Whether the storefront may show this promotion at <paramref name="now"/>.
-        /// </summary>
-        public bool IsVisibleAt(DateTime now) =>
-            PromotionStatus.Publishable.Contains(Status)
-            && DateStart <= now
-            && DateEnd >= now;
+        // When the storefront shows it: PromotionWindow, the single copy of that
+        // rule. An IsVisibleAt here used to restate it, unused outside its tests.
     }
 }

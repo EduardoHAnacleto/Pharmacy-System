@@ -1,5 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Storefront.Api.DTOs.Analytics;
 using Storefront.Api.DTOs.ItemPromotion;
 
@@ -92,4 +94,26 @@ internal static class TestData
     }
 
     public static string Unique(string prefix) => $"{prefix} {Guid.NewGuid():N}"[..Math.Min(60, prefix.Length + 33)];
+
+    /// <summary>
+    /// The shop's time zone and its calendar date now, as the API reads them.
+    /// </summary>
+    /// <remarks>
+    /// Read from the database at the moment of asking: the suite shares one, and
+    /// the settings tests change the zone.
+    /// </remarks>
+    public static async Task<(string Zone, DateTime Today)> ShopTodayAsync(ApiFixture fixture)
+    {
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Storefront.Api.Data.AppDbContext>();
+
+        var zone = await db.StoreSettings.Select(s => s.TimeZone).FirstAsync();
+        var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Storefront.Api.Utility.Utilities.GetTimeZone(zone));
+
+        return (zone, now.Date);
+    }
+
+    /// <summary>A calendar date as the admin form sends it.</summary>
+    public static string Day(DateTime date) =>
+        date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 }

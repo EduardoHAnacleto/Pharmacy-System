@@ -131,7 +131,8 @@ namespace Storefront.Api.Services
             if (asset == null)
                 return PromotionResult.Rejected(InvalidImageFormat);
 
-            var status = DeriveStatus(dto.Publish, dto.DateStart, dto.DateEnd, DateTime.UtcNow);
+            var status = PromotionWindow.StatusAt(
+                dto.Publish, dto.DateStart, dto.DateEnd, await ShopClock.NowAsync(_context, ct));
 
             var promotion = new ItemPromotion
             {
@@ -196,7 +197,8 @@ namespace Storefront.Api.Services
             promotion.CategoryId = dto.CategoryId;
             promotion.ProductType = dto.ProductType;
             promotion.RequiresPrescription = dto.RequiresPrescription;
-            promotion.Status = DeriveStatus(dto.Publish, dto.DateStart, dto.DateEnd, DateTime.UtcNow);
+            promotion.Status = PromotionWindow.StatusAt(
+                dto.Publish, dto.DateStart, dto.DateEnd, await ShopClock.NowAsync(_context, ct));
             promotion.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync(ct);
@@ -310,6 +312,8 @@ namespace Storefront.Api.Services
             if (rejection != null)
                 return PromotionResult.Rejected(rejection);
 
+            var now = await ShopClock.NowAsync(_context, ct);
+
             // A new row rather than flipping the old one back: the previous run
             // keeps its own dates and history, so the two can be compared.
             var clone = new ItemPromotion
@@ -325,7 +329,7 @@ namespace Storefront.Api.Services
                 DateStart = Floating(dto.DateStart),
                 DateEnd = Floating(dto.DateEnd),
 
-                Status = DeriveStatus(dto.Publish, dto.DateStart, dto.DateEnd, DateTime.UtcNow),
+                Status = PromotionWindow.StatusAt(dto.Publish, dto.DateStart, dto.DateEnd, now),
                 CategoryId = source.CategoryId,
                 ProductType = source.ProductType,
 
@@ -404,7 +408,8 @@ namespace Storefront.Api.Services
         public Task<List<ItemPromotionResponseDto>> GetActiveAsync(CancellationToken ct = default) =>
             _cache.GetOrSetAsync(PromotionScope, "active:all", CacheTtl, async () =>
             {
-                var now = DateTime.UtcNow;
+                // No visitor's zone on this route: the shop's own clock.
+                var now = await ShopClock.NowAsync(_context, ct);
 
                 return await VisibleAt(now)
                     .OrderBy(p => p.DateEnd)
@@ -545,11 +550,7 @@ namespace Storefront.Api.Services
         private IQueryable<ItemPromotion> VisibleAt(DateTime now) =>
             _context.ItemPromotions
                 .AsNoTracking()
-                .Where(p =>
-                    p.Status != PromotionStatus.Draft &&
-                    p.Status != PromotionStatus.Archived &&
-                    p.DateStart <= now &&
-                    p.DateEnd >= now);
+                .Where(PromotionWindow.VisibleAt(now));
 
         private static string? ValidateWindowAndPrices(
             decimal price, decimal? priceBefore, DateTime dateStart, DateTime dateEnd)
@@ -564,21 +565,6 @@ namespace Storefront.Api.Services
                 return "Data inicial deve ser menor ou igual à data final.";
 
             return null;
-        }
-
-        /// <summary>
-        /// Turns "publish or not" plus the window into a status, so callers never
-        /// set an inconsistent one directly.
-        /// </summary>
-        private static string DeriveStatus(bool publish, DateTime start, DateTime end, DateTime now)
-        {
-            if (!publish)
-                return PromotionStatus.Draft;
-
-            if (now < start) return PromotionStatus.Scheduled;
-            if (now > end) return PromotionStatus.Expired;
-
-            return PromotionStatus.Active;
         }
 
         /// <summary>

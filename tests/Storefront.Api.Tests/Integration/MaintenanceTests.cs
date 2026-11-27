@@ -46,9 +46,11 @@ public class MaintenanceTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+            // Two days back, not one: the end's whole day counts, and "yesterday"
+            // in UTC can still be today on the shop's clock.
             await db.ItemPromotions.Where(p => p.Id == ending.Id).ExecuteUpdateAsync(s => s
                 .SetProperty(p => p.DateStart, DateTime.UtcNow.AddDays(-9))
-                .SetProperty(p => p.DateEnd, DateTime.UtcNow.AddDays(-1)));
+                .SetProperty(p => p.DateEnd, DateTime.UtcNow.AddDays(-2)));
 
             await db.ItemPromotions.Where(p => p.Id == starting.Id).ExecuteUpdateAsync(s => s
                 .SetProperty(p => p.DateStart, DateTime.UtcNow.AddDays(-1)));
@@ -67,6 +69,55 @@ public class MaintenanceTests
             Assert.True(await db.PromotionStatusHistory.AnyAsync(h =>
                 h.PromotionId == ending.Id && h.ToStatus == PromotionStatus.Expired
                 && h.Reason == "window" && h.ChangedByUserId == null));
+        }
+    }
+
+    [SkippableFact]
+    public async Task TheSweep_KeepsALastDayOn_AndReopensOneTheOldRuleClosedEarly()
+    {
+        // Under the old rule the sweep expired a promotion as its last day began.
+        // Rows it closed that way are still Expired with that day ahead of them:
+        // they reopen, and one ending today is left alone until tomorrow.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var (_, today) = await TestData.ShopTodayAsync(_fixture);
+        var window = (Start: TestData.Day(today.AddDays(-4)), End: TestData.Day(today));
+
+        var closedEarly = await TestData.CreatePromotionAsync(
+            admin, TestData.Unique("Fechada cedo"), dateStart: window.Start, dateEnd: window.End);
+        var lastDay = await TestData.CreatePromotionAsync(
+            admin, TestData.Unique("Hoje acaba"), dateStart: window.Start, dateEnd: window.End);
+        var longGone = await TestData.CreatePromotionAsync(
+            admin, TestData.Unique("Ja era"), dateStart: TestData.Day(today.AddDays(-9)),
+            dateEnd: TestData.Day(today.AddDays(-2)));
+
+        Assert.Equal(PromotionStatus.Active, lastDay.Status);
+        Assert.Equal(PromotionStatus.Expired, longGone.Status);
+
+        using (var scope = _fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.ItemPromotions.Where(p => p.Id == closedEarly.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PromotionStatus.Expired));
+        }
+
+        await Sweeper().RunOnceAsync(CancellationToken.None);
+
+        using (var scope = _fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            Assert.Equal(PromotionStatus.Active, await StatusOf(db, closedEarly.Id));
+            Assert.Equal(PromotionStatus.Active, await StatusOf(db, lastDay.Id));
+            Assert.Equal(PromotionStatus.Expired, await StatusOf(db, longGone.Id));
+
+            // Written down like any other move the clock makes.
+            Assert.True(await db.PromotionStatusHistory.AnyAsync(h =>
+                h.PromotionId == closedEarly.Id && h.FromStatus == PromotionStatus.Expired
+                && h.ToStatus == PromotionStatus.Active && h.Reason == "window"));
+            Assert.False(await db.PromotionStatusHistory.AnyAsync(h =>
+                h.PromotionId == lastDay.Id && h.Reason == "window"));
         }
     }
 
