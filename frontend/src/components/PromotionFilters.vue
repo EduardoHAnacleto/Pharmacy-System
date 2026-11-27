@@ -296,7 +296,8 @@ function toNumber(value: string | number): number | null {
 .chip--on {
   background: var(--brand-primary, #0d6efd);
   border-color: var(--brand-primary, #0d6efd);
-  color: #fff;
+  /* Black or white on the shop's colour, whichever reads (utils/brandPalette.ts). */
+  color: var(--brand-primary-on, #fff);
   font-weight: 600;
 }
 

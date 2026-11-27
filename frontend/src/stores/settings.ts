@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { setLocale } from '@/i18n'
 import { getStoreSettings, updateStoreSettings } from '@/services/storeSettingsService'
+import { brandVariables } from '@/utils/brandPalette'
 import { retryDelay } from '@/utils/retryDelays'
 import {
   DEFAULT_SETTINGS,
@@ -175,15 +176,24 @@ export const useSettingsStore = defineStore('settings', {
      *
      * Set on the root element so plain CSS picks them up, which keeps theming out
      * of the component tree entirely — no component needs to know a colour is
-     * configurable.
+     * configurable. Each colour comes with the variants that keep text in it and
+     * on it readable however pale it is (utils/brandPalette.ts). A value that is
+     * not a colour changes nothing: the last good one, or the default, stays.
      */
     applyBranding() {
       if (typeof document === 'undefined') return
 
       const root = document.documentElement
+      const colours = {
+        primary: this.settings.primaryColor,
+        secondary: this.settings.secondaryColor,
+      }
 
-      root.style.setProperty('--brand-primary', this.settings.primaryColor)
-      root.style.setProperty('--brand-secondary', this.settings.secondaryColor)
+      for (const [name, value] of Object.entries(colours)) {
+        for (const [property, shade] of Object.entries(brandVariables(name, value) ?? {})) {
+          root.style.setProperty(property, shade)
+        }
+      }
 
       document.title = this.settings.tagline
         ? `${this.settings.storeName} — ${this.settings.tagline}`

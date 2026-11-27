@@ -12,6 +12,9 @@ import router from './router'
 
 import 'bootstrap/dist/css/bootstrap.min.css'
 import 'bootstrap-icons/font/bootstrap-icons.css'
+// After Bootstrap, on purpose: the shop's colours and night mode override it,
+// and from before it they lost every tie (see the file).
+import './assets/bootstrap-theme.css'
 // No Bootstrap JavaScript: its one use was the navbar's collapse, which Vue now
 // drives (it could not tell that a single-page app had changed page). Every
 // other interactive piece - the checkout's modal included - is Vue's own.

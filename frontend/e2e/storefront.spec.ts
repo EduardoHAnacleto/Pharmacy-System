@@ -537,6 +537,62 @@ test.describe('navigation and floating buttons', () => {
   })
 })
 
+/**
+ * WCAG contrast of an element's text against what is actually behind it:
+ * translucent text and backgrounds are composited down to the first opaque
+ * layer. Computed in the page, where the colours are.
+ */
+async function contrastOf(page: Page, selector: string) {
+  return page
+    .locator(selector)
+    .first()
+    .evaluate((element) => {
+      type Rgba = [number, number, number, number]
+
+      // rgb()/rgba(), and color(srgb ...) for colours made with color-mix().
+      const parse = (value: string): Rgba => {
+        const numbers = (value.match(/[\d.]+/g) ?? []).map(Number)
+        if (value.startsWith('color(')) {
+          const [r = 0, g = 0, b = 0, a = 1] = numbers
+          return [r * 255, g * 255, b * 255, a]
+        }
+        const [r = 0, g = 0, b = 0, a = 1] = numbers
+        return [r, g, b, a]
+      }
+      const over = (top: Rgba, under: Rgba): Rgba => [
+        top[0] * top[3] + under[0] * (1 - top[3]),
+        top[1] * top[3] + under[1] * (1 - top[3]),
+        top[2] * top[3] + under[2] * (1 - top[3]),
+        1,
+      ]
+      const luminance = ([r, g, b]: Rgba) => {
+        const linear = (c: number) => {
+          const s = c / 255
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+        }
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+      }
+
+      const layers: Rgba[] = []
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        const layer = parse(getComputedStyle(node).backgroundColor)
+        if (layer[3] > 0) layers.push(layer)
+        if (layer[3] >= 1) break
+      }
+      let background: Rgba = [255, 255, 255, 1]
+      for (const layer of layers.reverse()) background = over(layer, background)
+
+      const text = over(parse(getComputedStyle(element).color), background)
+      const [light, dark] = [luminance(text), luminance(background)].sort((a, b) => b - a)
+
+      return {
+        ratio: Math.round(((light! + 0.05) / (dark! + 0.05)) * 100) / 100,
+        text: getComputedStyle(element).color,
+        background: `rgb(${background.slice(0, 3).map(Math.round).join(', ')})`,
+      }
+    })
+}
+
 test.describe('day and night', () => {
   const FOUR_HUNDRED_DAYS = 400 * 24 * 60 * 60
 
@@ -555,62 +611,6 @@ test.describe('day and night', () => {
   /** The next few days as a floating date, so the card counts down. */
   function inDays(days: number) {
     return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10) + 'T00:00:00'
-  }
-
-  /**
-   * WCAG contrast of an element's text against what is actually behind it:
-   * translucent text and backgrounds are composited down to the first opaque
-   * layer. Computed in the page, where the colours are.
-   */
-  async function contrastOf(page: Page, selector: string) {
-    return page
-      .locator(selector)
-      .first()
-      .evaluate((element) => {
-        type Rgba = [number, number, number, number]
-
-        // rgb()/rgba(), and color(srgb ...) for colours made with color-mix().
-        const parse = (value: string): Rgba => {
-          const numbers = (value.match(/[\d.]+/g) ?? []).map(Number)
-          if (value.startsWith('color(')) {
-            const [r = 0, g = 0, b = 0, a = 1] = numbers
-            return [r * 255, g * 255, b * 255, a]
-          }
-          const [r = 0, g = 0, b = 0, a = 1] = numbers
-          return [r, g, b, a]
-        }
-        const over = (top: Rgba, under: Rgba): Rgba => [
-          top[0] * top[3] + under[0] * (1 - top[3]),
-          top[1] * top[3] + under[1] * (1 - top[3]),
-          top[2] * top[3] + under[2] * (1 - top[3]),
-          1,
-        ]
-        const luminance = ([r, g, b]: Rgba) => {
-          const linear = (c: number) => {
-            const s = c / 255
-            return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-          }
-          return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-        }
-
-        const layers: Rgba[] = []
-        for (let node: Element | null = element; node; node = node.parentElement) {
-          const layer = parse(getComputedStyle(node).backgroundColor)
-          if (layer[3] > 0) layers.push(layer)
-          if (layer[3] >= 1) break
-        }
-        let background: Rgba = [255, 255, 255, 1]
-        for (const layer of layers.reverse()) background = over(layer, background)
-
-        const text = over(parse(getComputedStyle(element).color), background)
-        const [light, dark] = [luminance(text), luminance(background)].sort((a, b) => b - a)
-
-        return {
-          ratio: Math.round(((light! + 0.05) / (dark! + 0.05)) * 100) / 100,
-          text: getComputedStyle(element).color,
-          background: `rgb(${background.slice(0, 3).map(Math.round).join(', ')})`,
-        }
-      })
   }
 
   test('a first visit is day, even on a system set to dark, and sets no cookie', async ({
@@ -751,6 +751,112 @@ test.describe('day and night', () => {
       await expect(page.locator(selector).first(), `${selector} on the page`).toBeVisible()
       const measured = await contrastOf(page, selector)
       expect(measured.ratio, `${selector}: ${JSON.stringify(measured)}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})
+
+test.describe("the shop's colours", () => {
+  /**
+   * One of each kind of element the shop's colours reach, added to the page:
+   * the pages that use them each need a different state to show them.
+   */
+  async function addSamples(page: Page) {
+    await page.evaluate(() => {
+      document.querySelector('#app')!.insertAdjacentHTML(
+        'beforeend',
+        `<div class="container py-3">
+           <a href="#sample" data-sample="link">link</a>
+           <span class="text-primary" data-sample="text-primary">text-primary</span>
+           <button type="button" class="btn btn-outline-primary" data-sample="outline">outline</button>
+           <button type="button" class="btn btn-primary" data-sample="primary">primary</button>
+           <button type="button" class="btn btn-success" data-sample="success">success</button>
+         </div>`,
+      )
+    })
+  }
+
+  /**
+   * The shop's colours land after the first paint, and Bootstrap animates
+   * colour changes for 0.15 s: measured too soon, a button is half-way from
+   * Bootstrap blue to the shop's colour.
+   */
+  async function settled(page: Page) {
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => !(animation instanceof CSSTransition)),
+    )
+  }
+
+  // A colour white reads on, and one it does not: the second is the one that
+  // used to be unreadable as text, and on which white text cannot be read.
+  const SHOPS = [
+    { name: 'deep purple', primary: [111, 66, 193], secondary: [15, 118, 110] },
+    { name: 'highlighter yellow', primary: [255, 214, 10], secondary: [168, 230, 207] },
+  ] as const
+  const hex = (rgb: readonly number[]) =>
+    '#' + rgb.map((c) => c.toString(16).padStart(2, '0')).join('')
+  const css = (rgb: readonly number[]) => `rgb(${rgb.join(', ')})`
+
+  for (const shop of SHOPS) {
+    for (const mode of ['light', 'dark']) {
+      test(`${shop.name} fills the buttons and the bar, and every text in or on it reads (${mode})`, async ({
+        page,
+        baseURL,
+      }) => {
+        await page.context().addCookies([{ name: 'theme', value: mode, url: baseURL! }])
+        await stubApi(page, {
+          primaryColor: hex(shop.primary),
+          secondaryColor: hex(shop.secondary),
+        })
+        await page.goto('/')
+        await expect(page.getByText('Dipirona 500mg')).toBeVisible()
+        await addSamples(page)
+
+        // The colour itself, as picked, wherever it is a fill.
+        const fills = [
+          ['[data-sample="primary"]', shop.primary],
+          ['[data-sample="success"]', shop.secondary],
+          ['.nav-boxes .nav-link.active', shop.primary],
+          ['.chip--on', shop.primary],
+        ] as const
+        for (const [selector, rgb] of fills) {
+          await expect(page.locator(selector).first()).toHaveCSS('background-color', css(rgb))
+        }
+        await settled(page)
+
+        // And nothing written in it, or on it, is lost.
+        for (const selector of [
+          '[data-sample="link"]',
+          '[data-sample="text-primary"]',
+          '[data-sample="outline"]',
+          '[data-sample="primary"]',
+          '[data-sample="success"]',
+          '.nav-boxes .nav-link.active',
+          '.chip--on',
+        ]) {
+          const measured = await contrastOf(page, selector)
+          expect(measured.ratio, `${selector}: ${JSON.stringify(measured)}`).toBeGreaterThanOrEqual(
+            4.5,
+          )
+        }
+      })
+    }
+  }
+
+  test('a colour that reads as it is reaches links and outlines unchanged', async ({ page }) => {
+    // The rules for links, .text-primary and the outline buttons used to lose
+    // to Bootstrap's own, which load after them: every shop got Bootstrap blue.
+    await stubApi(page, { primaryColor: '#6f42c1' })
+    await page.goto('/')
+    await expect(page.getByText('Dipirona 500mg')).toBeVisible()
+    await addSamples(page)
+
+    for (const selector of [
+      '[data-sample="link"]',
+      '[data-sample="text-primary"]',
+      '[data-sample="outline"]',
+      '.navbar-end .nav-account',
+    ]) {
+      await expect(page.locator(selector).first(), selector).toHaveCSS('color', 'rgb(111, 66, 193)')
     }
   })
 })

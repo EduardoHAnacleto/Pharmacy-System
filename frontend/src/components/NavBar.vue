@@ -206,10 +206,11 @@ const account = computed(() =>
   color: var(--brand-primary-text, #0d6efd);
 }
 
+/* Black or white on the shop's colour, whichever reads (utils/brandPalette.ts). */
 .nav-boxes .nav-link.active {
   background: var(--brand-primary, #0d6efd);
   border-color: var(--brand-primary, #0d6efd);
-  color: #fff;
+  color: var(--brand-primary-on, #fff);
 }
 
 @media (min-width: 992px) {
@@ -231,7 +232,7 @@ const account = computed(() =>
   padding: 0 0.35rem;
   border-radius: 50rem;
   background: var(--brand-primary, #0d6efd);
-  color: #fff;
+  color: var(--brand-primary-on, #fff);
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1;
@@ -240,7 +241,7 @@ const account = computed(() =>
 
 /* Inverted inside the filled box of the current page, or it would vanish. */
 .nav-boxes .nav-link.active .cart-count {
-  background: #fff;
+  background: var(--brand-primary-on, #fff);
   color: var(--brand-primary, #0d6efd);
 }
 </style>

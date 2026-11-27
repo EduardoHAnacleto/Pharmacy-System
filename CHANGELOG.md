@@ -79,6 +79,27 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Corrigido
 
+- **As cores da loja não chegavam a boa parte do site.** As regras que pintam o
+  Bootstrap com a cor primária e a secundária ficavam num CSS carregado *antes*
+  do Bootstrap e perdiam o desempate para as dele: links, botões contornados
+  (Login, "Voltar para a loja", os do admin), `.text-primary` e `.bg-primary`
+  saíam sempre no azul do Bootstrap, qualquer que fosse a cor escolhida. Só o
+  preenchimento de `.btn-primary`/`.btn-success` passava, por `!important`, que
+  também congelava o botão: sem tom mais escuro ao passar o mouse ou clicar.
+  Agora vivem em `bootstrap-theme.css`, carregado depois do Bootstrap, e mudam
+  as variáveis dele em vez das propriedades, então todos os estados do botão
+  seguem a loja. **Uma loja com cor própria passa a vê-la nesses lugares.**
+- **Cor clara não some mais.** A cor é livre (seletor de cor), e um amarelo
+  como texto num fundo branco não se lê. `utils/brandPalette.ts` calcula, para
+  cada cor, a versão de texto que lê no branco de dia (escurecida só o
+  necessário) e no escuro de noite (clareada só o necessário), e se o texto
+  *sobre* a cor é branco ou preto — barra, filtros, carrinho flutuante e botões
+  usam isso. Para o azul e o verde padrão, o resultado é exatamente a paleta do
+  Bootstrap: lojas que não trocaram de cor não veem diferença.
+- `.text-success`/`.bg-success` continuam verdes de propósito: todo uso é um
+  status ("Aberto agora" ao lado de "Fechado agora" em vermelho, "Ativa", taxas
+  boas, o ícone do WhatsApp), e uma cor secundária vermelha mostraria "aberto" e
+  "fechado" na mesma cor.
 - **Espera de 20–35 s antes do estado de erro** quando a API cai: o cliente
   passou a ter limite de 15 s (uploads, 120 s) e o nginx, `proxy_connect_timeout 5s`.
 - **Configurações e categorias que falhavam sozinhas não se recuperavam** — não

@@ -97,13 +97,15 @@ const shown = computed(
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
+/* Black or white on the shop's colour, whichever reads (utils/brandPalette.ts). */
 .cart-float {
   background: var(--brand-primary, #0d6efd);
+  color: var(--brand-primary-on, #fff);
 }
 
 .cart-float:hover,
 .cart-float:focus-visible {
-  color: #fff;
+  color: var(--brand-primary-on, #fff);
   filter: brightness(0.9);
 }
 
@@ -131,7 +133,8 @@ const shown = computed(
   border: 2px solid var(--brand-primary, #0d6efd);
   border-radius: 50rem;
   background: #fff;
-  color: var(--brand-primary, #0d6efd);
+  /* White in either mode, so the day text shade: the one that reads on white. */
+  color: var(--brand-primary-text-day, #0d6efd);
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1;

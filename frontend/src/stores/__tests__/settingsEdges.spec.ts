@@ -72,4 +72,25 @@ describe('settings store, the rest', () => {
     expect(settings.settings.storeName).toBe('Nova')
     expect(document.documentElement.style.getPropertyValue('--brand-primary')).toBe('#123456')
   })
+
+  it('publishes each colour with the variants that keep it readable, and ignores a non-colour', () => {
+    const style = document.documentElement.style
+    const settings = useSettingsStore()
+
+    // A highlighter yellow: black on it, and darkened before it is used as text.
+    settings.settings.primaryColor = '#ffd60a'
+    settings.settings.secondaryColor = '#0f766e'
+    settings.applyBranding()
+
+    expect(style.getPropertyValue('--brand-primary-on')).toBe('#000000')
+    expect(style.getPropertyValue('--brand-primary-text-day')).toBe('#806b05')
+    expect(style.getPropertyValue('--brand-secondary')).toBe('#0f766e')
+    expect(style.getPropertyValue('--brand-secondary-on')).toBe('#ffffff')
+
+    // Not something the API would send, but nothing breaks: the last good one stays.
+    settings.settings.primaryColor = 'transparent'
+    settings.applyBranding()
+
+    expect(style.getPropertyValue('--brand-primary')).toBe('#ffd60a')
+  })
 })
