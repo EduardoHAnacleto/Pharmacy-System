@@ -203,10 +203,14 @@ compactado, enviado ao mesmo R2 (num prefixo `backups/` ou noutro bucket), e um
 snapshot semanal do volume EBS pelo *Data Lifecycle Manager*. Teste a
 restauração antes de precisar dela.
 
-**Uma imagem apagada do bucket** volta quando o mesmo arquivo é enviado de novo
+**Uma imagem apagada do bucket** é percebida pela própria API: a cada 6 horas, e
+sempre que ela sobe, cada arquivo é conferido (`Media__AuditIntervalHours` muda o
+intervalo; zero desliga). O que sumiu ganha o selo "sem imagem" no admin e entra
+no alerta, e o log diz qual arquivo foi. Para restaurar, envie o mesmo arquivo
 numa promoção nova (um rascunho serve): a API reconhece os bytes, grava o objeto
 outra vez com uma chave nova e move para ela todas as promoções que usavam a
 imagem. Na vitrine, a troca aparece em até ~1 minuto, o tempo do cache da borda.
+Se o bucket for restaurado de uma cópia, a checagem seguinte tira os selos sozinha.
 
 ---
 

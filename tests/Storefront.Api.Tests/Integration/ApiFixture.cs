@@ -130,6 +130,11 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         // for its own host via WithWebHostBuilder.
         builder.UseSetting("RateLimit:LoginPermitLimit", "10000");
 
+        // Off: every host the suite builds would audit the shared database at
+        // startup, and could clear a flag a test had just set by hand. The
+        // tests in MediaAuditTests run the audit themselves.
+        builder.UseSetting("Media:AuditIntervalHours", "0");
+
         builder.UseEnvironment("Production");
     }
 

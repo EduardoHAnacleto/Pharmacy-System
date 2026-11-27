@@ -29,6 +29,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   deixou de ser fixo em `linux-x64`.
 - `scripts/cloud-local-up.ps1` simula a divisão na máquina: MinIO no lugar do R2
   e o emulador do Pages servindo o SPA em outra origem.
+- **Checagem periódica das imagens** (`MediaAuditService`): a cada 6 h e na
+  subida, a API confere se o arquivo de cada imagem ainda está no bucket. O que
+  sumiu ganha o selo "sem imagem" e entra no alerta do admin; o que voltou perde
+  o selo. Um bucket que para de responder no meio da checagem não muda nada, e
+  uma imagem restaurada por reenvio durante a checagem não é marcada.
+  `Media:AuditIntervalHours` muda o intervalo; zero desliga.
 
 ### Corrigido
 

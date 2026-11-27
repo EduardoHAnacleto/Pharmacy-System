@@ -215,8 +215,11 @@ else
 // until Cloudflare took over the public reads - see MemoryVersionedCache.
 builder.Services.AddSingleton<IVersionedCache, MemoryVersionedCache>();
 
-// Records status transitions and reconciles missing image files.
+// Records status transitions and rolls up analytics, hourly.
 builder.Services.AddHostedService<PromotionMaintenanceService>();
+
+// Checks that every image file is still in storage (Media:AuditIntervalHours).
+builder.Services.AddHostedService<MediaAuditService>();
 
 // ===============================
 // OBSERVABILITY

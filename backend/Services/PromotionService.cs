@@ -64,7 +64,9 @@ namespace Storefront.Api.Services
 
     public class PromotionService : IPromotionService
     {
-        private const string PromotionScope = "item-promotions";
+        // Internal so the media audit can drop cached promotions whose
+        // ImageMissing it has just changed.
+        internal const string PromotionScope = "item-promotions";
         private const string CategoryScope = "categories";
 
         private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
