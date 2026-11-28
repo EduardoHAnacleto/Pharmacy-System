@@ -1240,6 +1240,64 @@ test.describe('admin area', () => {
     await expect(page).toHaveURL(/\/login/)
   })
 
+  test('uploads the hero picture, and saves its address with the rest of the form', async ({
+    page,
+  }) => {
+    await stubApi(page)
+    await stubAdmin(page)
+
+    // The answer names a file the dev server really has, so the preview can
+    // be seen to draw it.
+    let uploaded: string | null = null
+    await page.route('**/api/v1/item-promotions/media-assets', (route) => {
+      uploaded = route.request().postDataBuffer()?.toString('latin1') ?? null
+      return route.fulfill({
+        json: {
+          id: 9,
+          url: '/og-image.jpg',
+          mimeType: 'image/jpeg',
+          byteSize: 1234,
+          isMissing: false,
+          createdAt: '2026-11-28T00:00:00Z',
+        },
+      })
+    })
+
+    let saved: Record<string, unknown> | null = null
+    await page.route(SETTINGS_ROUTE, (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+
+      saved = route.request().postDataJSON()
+      return route.fulfill({ json: settings(saved!) })
+    })
+
+    await page.goto('/admin/settings')
+    await expect(page.locator('#store-name')).toHaveValue('Farmácia Teste')
+
+    // A PNG's signature is enough: the stubbed API judges nothing.
+    await page.locator('#hero-image-file').setInputFiles({
+      name: 'topo.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    })
+
+    await expect(page.getByText('Imagem enviada. Salve para usá-la no topo.')).toBeVisible()
+    expect(uploaded).toContain('filename="topo.png"')
+    await expect(page.locator('#hero-image-url')).toHaveValue('/og-image.jpg')
+
+    const preview = page.getByRole('img', { name: 'Prévia da imagem do topo' })
+    await expect
+      .poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0)
+
+    // Uploaded is not saved: the storefront changes when the form does.
+    expect(saved).toBeNull()
+
+    await page.getByRole('button', { name: 'Salvar' }).click()
+    await expect(page.getByText('Configurações salvas')).toBeVisible()
+    expect(saved).toMatchObject({ heroImageUrl: '/og-image.jpg' })
+  })
+
   test('does not ship any credential in the bundle', async ({ page }) => {
     // The admin password used to be the literal string "1234" in the JS.
     const scripts: string[] = []

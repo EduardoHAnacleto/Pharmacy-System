@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using Storefront.Api.DTOs.ItemPromotion;
 using Storefront.Api.Models;
+using Storefront.Api.Services;
 
 namespace Storefront.Api.Mapping
 {
@@ -82,6 +83,42 @@ namespace Storefront.Api.Mapping
                 return storedPath;
 
             return $"{publicBaseUrl.TrimEnd('/')}/{storedPath.TrimStart('/')}";
+        }
+
+        /// <summary>
+        /// <see cref="Build"/> for a value that may or may not be one of ours: an
+        /// uploaded file gets the storage's origin, anything else is left alone.
+        /// </summary>
+        /// <remarks>
+        /// For fields a person also types into, such as the hero picture. There
+        /// <c>/topo.jpg</c> is a file of the site itself, relative like an upload
+        /// but nothing to do with the bucket: joined to its origin it would point
+        /// at an object that does not exist.
+        /// </remarks>
+        public static string? BuildIfUploaded(string publicBaseUrl, string? value) =>
+            PromotionImagePaths.FileNameOf(value) != null ? Build(publicBaseUrl, value!) : value;
+
+        /// <summary>
+        /// The reverse of <see cref="Build"/>: the stored path behind a URL this
+        /// storage serves, or the value unchanged when it is not one.
+        /// </summary>
+        /// <remarks>
+        /// A form shows the URL it was given and sends it back on save. Kept as
+        /// it came, the row would name the bucket's current domain, and moving the
+        /// bucket would stop being the configuration change
+        /// <see cref="Options.StorageOptions"/> promises.
+        /// </remarks>
+        public static string? StoredPathOf(string publicBaseUrl, string? url)
+        {
+            var origin = publicBaseUrl.TrimEnd('/');
+
+            if (url == null || origin.Length == 0
+                || !url.StartsWith(origin + "/", StringComparison.OrdinalIgnoreCase))
+                return url;
+
+            var path = url[origin.Length..];
+
+            return PromotionImagePaths.FileNameOf(path) != null ? path : url;
         }
     }
 }

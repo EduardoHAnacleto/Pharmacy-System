@@ -123,6 +123,26 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   - Enquanto as configurações não chegam, a imagem fica invisível no próprio
     espaço, sem deslocar nada; mostrar o placeholder nesse meio tempo faria ele
     piscar antes da imagem real a cada carregamento.
+- **Enviar a imagem do topo pelo admin**, em vez de digitar o endereço: botão
+  "Enviar imagem" ao lado do campo, com prévia no mesmo corte 4:3 da vitrine.
+  - O arquivo entra na biblioteca de mídia, a mesma das promoções, por
+    `POST /api/v1/item-promotions/media-assets`, que só guarda a imagem e devolve
+    a URL. Valem as regras das promoções: só JPEG, PNG ou WebP, conferidos pelos
+    bytes e não pelo nome; o limite de `Uploads:MaxFileSizeBytes`, também
+    conferido no navegador antes de enviar; o mesmo arquivo enviado duas vezes
+    vira uma imagem só; e a checagem periódica que marca arquivo sumido.
+  - O envio só escreve a URL no campo. Quem grava é o Salvar, junto dos outros
+    campos: uma imagem enviada e depois descartada não muda a vitrine, e o que
+    estava digitado nos outros campos não se perde. O Salvar espera o envio
+    terminar.
+  - O banco guarda o caminho neutro (`/images/promotions/<id>.webp`), como nas
+    promoções, e não a URL do bucket. A API tira o `Storage:PublicBaseUrl` ao
+    gravar e o põe de volta ao ler, então mudar o domínio do bucket continua
+    sendo só configuração. Um caminho do próprio site (`/topo.jpg`) não ganha o
+    domínio do bucket: lá não existe esse arquivo.
+  - A prévia acompanha o que foi enviado, ou o endereço digitado depois que o
+    campo perde o foco. Nunca a cada tecla: cada endereço pela metade seria uma
+    requisição a um arquivo que não existe.
 
 ### Revisão de código (correções)
 

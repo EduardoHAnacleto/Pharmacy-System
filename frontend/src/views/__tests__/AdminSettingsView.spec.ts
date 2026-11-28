@@ -6,7 +6,10 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import i18n, { DEFAULT_LOCALE, setEnabledLocales, setLocale } from '@/i18n'
 import { useSettingsStore } from '@/stores/settings'
 import * as service from '@/services/storeSettingsService'
+import * as media from '@/services/mediaService'
+import type { MediaAsset } from '@/services/mediaService'
 import { DEFAULT_SETTINGS, type StoreSettings } from '@/types/storeSettings'
+import { MAX_IMAGE_BYTES } from '@/utils/imageUpload'
 
 const { default: AdminSettingsView } = await import('@/views/AdminSettingsView.vue')
 
@@ -112,8 +115,12 @@ describe('AdminSettingsView', () => {
 
     // Monday's only range removed, Tuesday given one: Monday must vanish.
     await wrapper.findAll('button.btn-outline-danger')[0]!.trigger('click')
-    // One "add range" button per weekday, Monday first.
-    await wrapper.findAll('button.btn-outline-secondary')[1]!.trigger('click')
+    // One "add range" button per weekday, Monday first. Found by what it says:
+    // other buttons on the screen share its look.
+    const addRange = wrapper
+      .findAll('button')
+      .filter((b) => b.text() === i18n.global.t('admin.addRange'))
+    await addRange[1]!.trigger('click')
 
     await wrapper.find('form').trigger('submit')
     await flushPromises()
@@ -235,6 +242,167 @@ describe('AdminSettingsView', () => {
     expect(await refused('javascript:alert(1)')).toBe(true)
     // Blank is not a mismatch: it means "use the placeholder".
     expect(await refused('')).toBe(false)
+  })
+
+  describe('the hero picture, uploaded', () => {
+    const ON_THE_BUCKET = 'https://img.example.com/images/promotions/abc.webp'
+
+    function asset(url = ON_THE_BUCKET): MediaAsset {
+      return {
+        id: 9,
+        url,
+        mimeType: 'image/webp',
+        byteSize: 1234,
+        isMissing: false,
+        createdAt: '2026-11-28T00:00:00Z',
+      }
+    }
+
+    /** As a person choosing a file does: jsdom has no picker to drive. */
+    async function choose(wrapper: Awaited<ReturnType<typeof mountSettings>>, size = 1234) {
+      const file = new File(['x'], 'topo.webp', { type: 'image/webp' })
+      Object.defineProperty(file, 'size', { value: size })
+
+      const input = wrapper.find<HTMLInputElement>('#hero-image-file')
+      Object.defineProperty(input.element, 'files', { value: [file] })
+      await input.trigger('change')
+      await flushPromises()
+
+      return file
+    }
+
+    const preview = (wrapper: Awaited<ReturnType<typeof mountSettings>>) =>
+      wrapper.find<HTMLImageElement>('img.hero-preview')
+
+    it('writes the address it was given into the field, and saves it with the form', async () => {
+      const settings = useSettingsStore()
+      settings.settings = shop()
+      settings.loaded = true
+      const upload = vi.spyOn(media, 'uploadImage').mockResolvedValue(asset())
+      const save = vi
+        .spyOn(service, 'updateStoreSettings')
+        .mockImplementation(async (s) => s as StoreSettings)
+
+      const wrapper = await mountSettings()
+      expect(preview(wrapper).exists()).toBe(false)
+
+      const file = await choose(wrapper)
+
+      expect(upload).toHaveBeenCalledWith(file)
+      expect(wrapper.find<HTMLInputElement>('#hero-image-url').element.value).toBe(ON_THE_BUCKET)
+      expect(preview(wrapper).attributes('src')).toBe(ON_THE_BUCKET)
+      expect(wrapper.find('[role="status"]').text()).toBe(i18n.global.t('admin.heroImageUploaded'))
+
+      // Nothing saved by the upload itself: the form does that, with the rest.
+      expect(save).not.toHaveBeenCalled()
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(save.mock.calls[0]![0]).toMatchObject({ heroImageUrl: ON_THE_BUCKET })
+    })
+
+    it('refuses a picture over the limit before sending a byte of it', async () => {
+      const settings = useSettingsStore()
+      settings.settings = shop({ heroImageUrl: '/topo.jpg' })
+      settings.loaded = true
+      const upload = vi.spyOn(media, 'uploadImage')
+
+      const wrapper = await mountSettings()
+      await choose(wrapper, MAX_IMAGE_BYTES + 1)
+
+      expect(upload).not.toHaveBeenCalled()
+      expect(wrapper.find('[role="alert"]').text()).toBe(
+        i18n.global.t('admin.imageTooLarge', { size: '5,1', max: '5' }),
+      )
+      // The field keeps what it held.
+      expect(wrapper.find<HTMLInputElement>('#hero-image-url').element.value).toBe('/topo.jpg')
+    })
+
+    it("shows the API's own reason when the upload is refused, or a generic one", async () => {
+      const settings = useSettingsStore()
+      settings.settings = shop()
+      settings.loaded = true
+      vi.spyOn(media, 'uploadImage')
+        .mockRejectedValueOnce({
+          response: { data: 'Formato de imagem inválido. Envie JPEG, PNG ou WebP.' },
+        })
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce(asset())
+
+      const wrapper = await mountSettings()
+      const alert = () => wrapper.find('[role="alert"]')
+
+      await choose(wrapper)
+      expect(alert().text()).toBe('Formato de imagem inválido. Envie JPEG, PNG ou WebP.')
+
+      await choose(wrapper)
+      expect(alert().text()).toBe(i18n.global.t('errors.uploadImage'))
+      expect(wrapper.find<HTMLInputElement>('#hero-image-url').element.value).toBe('')
+
+      // The same file chosen again is still a choice: the input is a new one.
+      await choose(wrapper)
+      expect(alert().exists()).toBe(false)
+      expect(wrapper.find<HTMLInputElement>('#hero-image-url').element.value).toBe(ON_THE_BUCKET)
+    })
+
+    it('holds the Save button while the picture is on its way', async () => {
+      // Saved meanwhile, the form would leave out the address about to arrive.
+      const settings = useSettingsStore()
+      settings.settings = shop()
+      settings.loaded = true
+      let finish: (value: MediaAsset) => void = () => {}
+      vi.spyOn(media, 'uploadImage').mockReturnValue(
+        new Promise<MediaAsset>((resolve) => (finish = resolve)),
+      )
+
+      const wrapper = await mountSettings()
+      const button = wrapper.find('#hero-image-file + button')
+      await choose(wrapper)
+
+      expect(button.text()).toBe(i18n.global.t('admin.heroImageUploading'))
+      expect(button.attributes('disabled')).toBeDefined()
+      expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
+
+      finish(asset())
+      await flushPromises()
+
+      expect(button.text()).toBe(i18n.global.t('admin.heroImageUpload'))
+      expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('previews the saved picture, then a typed address once it is left, not each keystroke', async () => {
+      const settings = useSettingsStore()
+      settings.settings = shop({ heroImageUrl: '/topo.jpg' })
+      settings.loaded = true
+
+      const wrapper = await mountSettings()
+      const input = wrapper.find<HTMLInputElement>('#hero-image-url')
+      // Keystrokes only. setValue would also fire change, which a browser
+      // fires when the field is left.
+      const type = async (value: string) => {
+        input.element.value = value
+        await input.trigger('input')
+      }
+      expect(preview(wrapper).attributes('src')).toBe('/topo.jpg')
+
+      // Typing: each half-written address would be a request for nothing.
+      await type('/no')
+      expect(preview(wrapper).attributes('src')).toBe('/topo.jpg')
+
+      await type('/novo.jpg')
+      await input.trigger('change')
+      expect(preview(wrapper).attributes('src')).toBe('/novo.jpg')
+
+      // A picture that will not load is no picture, not a torn icon...
+      await preview(wrapper).trigger('error')
+      expect(preview(wrapper).exists()).toBe(false)
+
+      // ...and another address gets its own chance.
+      await type('/outro.jpg')
+      await input.trigger('change')
+      expect(preview(wrapper).attributes('src')).toBe('/outro.jpg')
+    })
   })
 
   it('says it is saving while the request is in flight', async () => {

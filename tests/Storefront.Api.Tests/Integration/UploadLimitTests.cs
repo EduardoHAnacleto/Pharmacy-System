@@ -109,6 +109,24 @@ public class UploadLimitTests
     }
 
     [SkippableFact]
+    public async Task AnUploadToTheLibrary_IsHeldToTheSameLimit()
+    {
+        // The hero picture goes in through here, and a phone's photo is the
+        // likeliest thing to be chosen for it.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var admin = await TestData.AdminClientAsync(_fixture);
+
+        var file = new ByteArrayContent(PngOfSize(5 * Megabyte + 300 * 1024));
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        var response = await admin.PostAsync(
+            "/api/v1/item-promotions/media-assets",
+            new MultipartFormDataContent { { file, "Image", "topo.png" } });
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal("O envio passa do limite de 5 MB por imagem.", await response.Content.ReadAsStringAsync());
+    }
+
+    [SkippableFact]
     public async Task AnAnonymousUpload_IsTurnedAwayBeforeItsSizeIsEvenLookedAt()
     {
         // Authorization runs first: a stranger cannot make the API read a body.

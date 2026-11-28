@@ -97,6 +97,40 @@ public class ItemPromotionMappingTests
     }
 
     [Theory]
+    // An upload gets the bucket's domain...
+    [InlineData("https://img.example.com", "/images/promotions/a.png", "https://img.example.com/images/promotions/a.png")]
+    [InlineData("", "/images/promotions/a.png", "/images/promotions/a.png")]
+    // ...a file of the site itself does not: there is no such object in the bucket.
+    [InlineData("https://img.example.com", "/topo.jpg", "/topo.jpg")]
+    [InlineData("https://img.example.com", "/images/promotions/../topo.jpg", "/images/promotions/../topo.jpg")]
+    [InlineData("https://img.example.com", "https://cdn.example/shop.webp", "https://cdn.example/shop.webp")]
+    [InlineData("https://img.example.com", null, null)]
+    public void PublicImageUrl_BuildsOnlyWhatWasUploaded(string baseUrl, string? value, string? expected)
+    {
+        Assert.Equal(expected, PublicImageUrl.BuildIfUploaded(baseUrl, value));
+    }
+
+    [Theory]
+    [InlineData("https://img.example.com", "https://img.example.com/images/promotions/a.png", "/images/promotions/a.png")]
+    [InlineData("https://img.example.com/", "https://img.example.com/images/promotions/a.png", "/images/promotions/a.png")]
+    // A host name has no case; how the admin typed it does not matter.
+    [InlineData("https://img.example.com", "https://IMG.example.com/images/promotions/a.png", "/images/promotions/a.png")]
+    // On the bucket's domain but outside the uploads area: not a path of ours.
+    [InlineData("https://img.example.com", "https://img.example.com/banner.png", "https://img.example.com/banner.png")]
+    // Not a prefix of the host: img.example.com.evil is another site.
+    [InlineData("https://img.example.com", "https://img.example.com.evil/images/promotions/a.png", "https://img.example.com.evil/images/promotions/a.png")]
+    [InlineData("https://img.example.com", "https://cdn.example/shop.webp", "https://cdn.example/shop.webp")]
+    [InlineData("https://img.example.com", "/topo.jpg", "/topo.jpg")]
+    // Local storage: the URL already is the stored path.
+    [InlineData("", "/images/promotions/a.png", "/images/promotions/a.png")]
+    [InlineData("https://img.example.com", null, null)]
+    public void PublicImageUrl_StoredPathOf_UndoesBuild_ForOurUploadsOnly(
+        string baseUrl, string? url, string? expected)
+    {
+        Assert.Equal(expected, PublicImageUrl.StoredPathOf(baseUrl, url));
+    }
+
+    [Theory]
     [InlineData("/images/promotions/abc.webp", "abc.webp")]
     [InlineData("/images/promotions/../../appsettings.json", null)]
     [InlineData("/images/promotions/sub/abc.webp", null)]

@@ -291,8 +291,14 @@ O mesmo vale para o `logoUrl`: a arte da farmácia está em `frontend/public/log
 e é referenciada pela configuração, não importada pelo bundle.
 
 E para o `heroImageUrl`, a imagem ao lado do título no topo da vitrine
-(`/admin/settings`, "URL da imagem do topo"). Duas formas de servir a imagem:
+(`/admin/settings`, "URL da imagem do topo"). Três formas de servir a imagem:
 
+- **"Enviar imagem"**, no próprio admin: o arquivo (JPEG, PNG ou WebP, até
+  `Uploads:MaxFileSizeBytes`, 5 MB por padrão) vai para o mesmo armazenamento
+  das promoções, o R2 em produção e o disco no compose, e a URL dele aparece no
+  campo. **Ela só vale depois do Salvar.** O banco guarda o caminho neutro, sem o
+  domínio do bucket, então mudar o `Storage:PublicBaseUrl` muda o endereço da
+  imagem do topo junto com o das promoções.
 - **Um endereço https** de onde ela já esteja publicada: basta salvar, sem deploy.
 - **Um arquivo em `frontend/public/`**, referenciado como `/nome.jpg`: o arquivo
   entra no próximo deploy do frontend (Cloudflare Pages), e só depois disso o

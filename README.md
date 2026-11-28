@@ -32,9 +32,11 @@ dados, editáveis numa tela de administração.
 
 - Topo com a marca da loja: imagem, título, slogan e o que a loja oferece
   (retirada, entrega, pedido mínimo); o nome da loja ganha linha própria a partir
-  de 768 px. A imagem é configurada em `/admin/settings` ("URL da imagem do
-  topo": um caminho do site, como `/topo.jpg` em `frontend/public/`, ou um
-  endereço https); em branco, ou se não carregar, aparece um placeholder neutro
+  de 768 px. A imagem é configurada em `/admin/settings`: "Enviar imagem" (JPEG,
+  PNG ou WebP, até 5 MB, guardada junto das imagens das promoções) ou, no campo
+  "URL da imagem do topo", um caminho do site, como `/topo.jpg` em
+  `frontend/public/`, ou um endereço https. Em branco, ou se não carregar,
+  aparece um placeholder neutro
 - Grade de promoções com scroll infinito, servida do cache da Cloudflare: uma
   alteração no admin aparece para quem abre a loja em até ~1 minuto
 - Busca por nome, filtro por categoria e faixa de preço, cinco ordenações

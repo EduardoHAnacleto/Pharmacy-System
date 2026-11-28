@@ -151,7 +151,8 @@ public class EmptyDatabaseTests
             EnabledLanguages.FromSetting(null),
             new StringLocalizer<SharedResource>(new ResourceManagerStringLocalizerFactory(
                 Microsoft.Extensions.Options.Options.Create(new LocalizationOptions { ResourcesPath = "Resources" }),
-                NullLoggerFactory.Instance)));
+                NullLoggerFactory.Instance)),
+            Microsoft.Extensions.Options.Options.Create(new Storefront.Api.Options.StorageOptions()));
     }
 
     [SkippableFact]

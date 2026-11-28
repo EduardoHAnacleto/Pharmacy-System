@@ -1,10 +1,13 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
 using Storefront.Api.Data;
 using Storefront.Api.DTOs.Store;
 using Storefront.Api.Localization;
+using Storefront.Api.Mapping;
 using Storefront.Api.Models;
+using Storefront.Api.Options;
 
 namespace Storefront.Api.Services
 {
@@ -50,6 +53,7 @@ namespace Storefront.Api.Services
         private readonly ILogger<StoreSettingsService> _logger;
         private readonly EnabledLanguages _languages;
         private readonly IStringLocalizer<SharedResource> _localizer;
+        private readonly string _imageBaseUrl;
 
         public StoreSettingsService(
             AppDbContext context,
@@ -58,7 +62,8 @@ namespace Storefront.Api.Services
             IConfiguration configuration,
             ILogger<StoreSettingsService> logger,
             EnabledLanguages languages,
-            IStringLocalizer<SharedResource> localizer)
+            IStringLocalizer<SharedResource> localizer,
+            IOptions<StorageOptions> storage)
         {
             _context = context;
             _cache = cache;
@@ -67,6 +72,7 @@ namespace Storefront.Api.Services
             _logger = logger;
             _languages = languages;
             _localizer = localizer;
+            _imageBaseUrl = storage.Value.PublicBaseUrl;
         }
 
         /// <summary>
@@ -179,7 +185,9 @@ namespace Storefront.Api.Services
             settings.StoreName = request.StoreName.Trim();
             settings.Tagline = Clean(request.Tagline);
             settings.LogoUrl = Clean(request.LogoUrl);
-            settings.HeroImageUrl = Clean(request.HeroImageUrl);
+            // An uploaded picture comes back from the form as the URL it was
+            // shown under; the row keeps the path behind it, as promotions do.
+            settings.HeroImageUrl = PublicImageUrl.StoredPathOf(_imageBaseUrl, Clean(request.HeroImageUrl));
             settings.PrimaryColor = request.PrimaryColor.Trim();
             settings.SecondaryColor = request.SecondaryColor.Trim();
 
@@ -311,7 +319,7 @@ namespace Storefront.Api.Services
             StoreName = s.StoreName,
             Tagline = s.Tagline,
             LogoUrl = s.LogoUrl,
-            HeroImageUrl = s.HeroImageUrl,
+            HeroImageUrl = PublicImageUrl.BuildIfUploaded(_imageBaseUrl, s.HeroImageUrl),
             PrimaryColor = s.PrimaryColor,
             SecondaryColor = s.SecondaryColor,
             Address = s.Address,

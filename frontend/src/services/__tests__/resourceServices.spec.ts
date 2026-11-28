@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import api from '@/services/api'
+import api, { UPLOAD_TIMEOUT_MS } from '@/services/api'
 import {
   createCategory,
   deleteCategory,
@@ -18,6 +18,7 @@ import {
 } from '@/services/insightsService'
 import { getStoreSettings, updateStoreSettings } from '@/services/storeSettingsService'
 import { getHolidays } from '@/services/holidayService'
+import { uploadImage } from '@/services/mediaService'
 
 function ok<T>(data: T, status = 200) {
   return { data, status } as never
@@ -153,6 +154,22 @@ describe('storeSettingsService', () => {
     expect(await getStoreSettings()).toEqual({ storeName: 'Loja' })
     expect(await updateStoreSettings({ storeName: 'Nova' } as never)).toEqual({ storeName: 'Nova' })
     expect(put).toHaveBeenCalledWith('/store-settings', { storeName: 'Nova' })
+  })
+})
+
+describe('mediaService', () => {
+  it('sends the picture as a form, with the upload timeout, and returns its asset', async () => {
+    const post = vi
+      .spyOn(api, 'post')
+      .mockResolvedValue(ok({ id: 9, url: '/images/promotions/a.webp' }))
+    const file = new File(['x'], 'topo.webp', { type: 'image/webp' })
+
+    expect(await uploadImage(file)).toEqual({ id: 9, url: '/images/promotions/a.webp' })
+
+    const [url, body, config] = post.mock.calls[0]!
+    expect(url).toBe('/item-promotions/media-assets')
+    expect((body as FormData).get('image')).toBe(file)
+    expect(config).toMatchObject({ timeout: UPLOAD_TIMEOUT_MS })
   })
 })
 

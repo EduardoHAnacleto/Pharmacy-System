@@ -216,21 +216,53 @@ namespace Storefront.Api.Controllers
 
             return Ok(new PagedResultDto<MediaAssetDto>
             {
-                Items = assets.ConvertAll(a => new MediaAssetDto
-                {
-                    Id = a.Id,
-                    Url = PublicImageUrl.Build(_imageBaseUrl, a.FilePath),
-                    MimeType = a.MimeType,
-                    ByteSize = a.ByteSize,
-                    IsMissing = a.IsMissing,
-                    CreatedAt = a.CreatedAt,
-                }),
+                Items = assets.ConvertAll(ToMediaAssetDto),
                 Page = page,
                 PageSize = pageSize,
                 TotalItems = totalItems,
                 HasMore = page * pageSize < totalItems,
             });
         }
+
+        /// <summary>
+        /// Adds an image to the library without attaching it to anything, and
+        /// answers with the URL browsers fetch it from.
+        /// </summary>
+        /// <remarks>
+        /// For artwork that belongs to no promotion: the hero picture, which the
+        /// settings screen then saves as an address like any other field. The
+        /// library sits under item-promotions because it began as their artwork,
+        /// but nothing in it is theirs alone - the same format check, the same
+        /// deduplication, the same bucket, and the same audit that flags a lost
+        /// file.
+        /// <para>
+        /// 200 rather than 201: identical bytes uploaded before answer with the
+        /// asset that already holds them, so nothing new may have been created.
+        /// </para>
+        /// </remarks>
+        [HttpPost("media-assets")]
+        [Authorize(Roles = Roles.Admin)]
+        [Consumes("multipart/form-data")]
+        [ImageUploadLimit]
+        public async Task<IActionResult> UploadMediaAsset(
+            [FromForm] PromotionImageRequestDto dto, CancellationToken ct)
+        {
+            var asset = await _media.StoreAsync(dto.Image, CurrentUserId, ct);
+
+            return asset == null
+                ? BadRequest(_localizer["Formato de imagem inválido. Envie JPEG, PNG ou WebP."].Value)
+                : Ok(ToMediaAssetDto(asset));
+        }
+
+        private MediaAssetDto ToMediaAssetDto(MediaAsset asset) => new()
+        {
+            Id = asset.Id,
+            Url = PublicImageUrl.Build(_imageBaseUrl, asset.FilePath),
+            MimeType = asset.MimeType,
+            ByteSize = asset.ByteSize,
+            IsMissing = asset.IsMissing,
+            CreatedAt = asset.CreatedAt,
+        };
 
         // ===============================
         // STOREFRONT READS

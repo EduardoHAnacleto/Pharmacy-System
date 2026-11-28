@@ -55,8 +55,54 @@
                 pattern="\s*(/(?!/)|https?://).*"
                 :title="t('admin.heroImageFormat')"
                 aria-describedby="hero-image-hint"
+                @change="previewHeroImage"
               />
               <small id="hero-image-hint" class="form-text">{{ t('admin.heroImageHint') }}</small>
+
+              <!--
+                Sent the moment it is chosen, and its address written into the
+                field above - the form then saves it with everything else, so a
+                picture uploaded and thought better of changes nothing until
+                Save. Only the three formats the API keeps: a phone then offers
+                its photos in one of them.
+
+                The preview has the hero's own 4:3 crop, so what is cut off here
+                is what the storefront cuts off.
+              -->
+              <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                <input
+                  id="hero-image-file"
+                  ref="heroFileInput"
+                  :key="heroFileKey"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  class="d-none"
+                  @change="uploadHeroImage"
+                />
+                <button
+                  type="button"
+                  class="btn btn-outline-secondary btn-sm"
+                  :disabled="heroUploading"
+                  @click="heroFileInput?.click()"
+                >
+                  {{ heroUploading ? t('admin.heroImageUploading') : t('admin.heroImageUpload') }}
+                </button>
+                <img
+                  v-if="heroPreview"
+                  class="hero-preview"
+                  :src="heroPreview"
+                  :alt="t('admin.heroImagePreview')"
+                  width="96"
+                  height="72"
+                  @error="heroPreviewBroken = heroPreview"
+                />
+              </div>
+              <small v-if="heroUploadError" class="form-text text-danger d-block" role="alert">
+                {{ heroUploadError }}
+              </small>
+              <small v-else-if="heroUploaded" class="form-text text-muted d-block" role="status">
+                {{ t('admin.heroImageUploaded') }}
+              </small>
             </div>
 
             <div class="col-md-3">
@@ -401,7 +447,9 @@
           </div>
         </div>
 
-        <button class="btn btn-primary" type="submit" :disabled="saving">
+        <!-- Not while a picture is on its way: saved now, the form would leave
+             out the address the upload is about to write into it. -->
+        <button class="btn btn-primary" type="submit" :disabled="saving || heroUploading">
           {{ saving ? t('common.saving') : t('common.save') }}
         </button>
       </form>
@@ -416,9 +464,11 @@ import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings'
 import { enabledLocales, localeName } from '@/i18n'
 import { apiError } from '@/services/api'
+import { uploadImage } from '@/services/mediaService'
 import type { OpeningRange, StoreSettings } from '@/types/storeSettings'
+import { MAX_IMAGE_BYTES, megabytes } from '@/utils/imageUpload'
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const settings = useSettingsStore()
 
 const weekdays = [1, 2, 3, 4, 5, 6, 7]
@@ -478,6 +528,7 @@ const citiesText = computed({
 onMounted(async () => {
   if (!settings.loaded) await settings.load()
   Object.assign(form, clone(settings.settings))
+  previewHeroImage()
 })
 
 // The store is also what the rest of the app renders from, so a reload elsewhere
@@ -485,9 +536,76 @@ onMounted(async () => {
 watch(
   () => settings.settings,
   (value) => {
-    if (!saving.value && !saved.value) Object.assign(form, clone(value))
+    if (saving.value || saved.value) return
+
+    Object.assign(form, clone(value))
+    previewHeroImage()
   },
 )
+
+/* ======================
+   HERO PICTURE
+====================== */
+const heroFileInput = ref<HTMLInputElement | null>(null)
+// A fresh input after every choice, so choosing the same file again - after a
+// failed upload, say - is still a change.
+const heroFileKey = ref(0)
+const heroUploading = ref(false)
+const heroUploaded = ref(false)
+const heroUploadError = ref<string | null>(null)
+
+/**
+ * What the preview shows: the saved picture, then each one uploaded, or typed
+ * and left. Not every keystroke - each half-typed address would be a request
+ * for a file that does not exist.
+ */
+const heroPreviewUrl = ref<string | null>(null)
+// The address that failed, as in HeroBanner: a new one gets its own chance.
+const heroPreviewBroken = ref<string | null>(null)
+
+const heroPreview = computed(() => {
+  const url = heroPreviewUrl.value?.trim()
+
+  return url && url !== heroPreviewBroken.value ? url : null
+})
+
+function previewHeroImage() {
+  heroPreviewUrl.value = form.heroImageUrl
+}
+
+async function uploadHeroImage(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  heroFileKey.value++
+  if (!file) return
+
+  heroUploaded.value = false
+
+  if (file.size > MAX_IMAGE_BYTES) {
+    // Refused before a byte is sent; the field keeps whatever it held.
+    heroUploadError.value = t('admin.imageTooLarge', {
+      size: megabytes(file.size, locale.value),
+      max: megabytes(MAX_IMAGE_BYTES, locale.value),
+    })
+    return
+  }
+
+  heroUploadError.value = null
+  heroUploading.value = true
+
+  try {
+    const asset = await uploadImage(file)
+
+    heroImageInput.value = asset.url
+    previewHeroImage()
+    heroUploaded.value = true
+  } catch (err) {
+    // The API's own sentence - the size limit, a file that is not a picture -
+    // in the page's language, under the field it is about.
+    heroUploadError.value = apiError(err)?.message ?? t('errors.uploadImage')
+  } finally {
+    heroUploading.value = false
+  }
+}
 
 function rangesFor(weekday: number): OpeningRange[] {
   form.openingHours[String(weekday)] ??= []
@@ -545,3 +663,14 @@ function clone(value: StoreSettings): StoreSettings {
   return JSON.parse(JSON.stringify(value)) as StoreSettings
 }
 </script>
+
+<style scoped>
+/* The hero's crop (HeroBanner.vue), at a size that fits beside the button. */
+.hero-preview {
+  width: 6rem;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 0.5rem;
+}
+</style>

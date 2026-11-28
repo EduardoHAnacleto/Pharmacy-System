@@ -1,5 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Storefront.Api.Data;
+using Storefront.Api.DTOs.ItemPromotion;
 using Storefront.Api.DTOs.Store;
 using Xunit;
 
@@ -192,6 +196,134 @@ public class StoreSettingsEndpointsTests
         var saved = await anonymous.GetFromJsonAsync<StoreSettingsDto>("/api/v1/store-settings");
 
         Assert.Equal(stored, saved!.HeroImageUrl);
+    }
+
+    // ===============================
+    // THE HERO PICTURE, UPLOADED
+    // ===============================
+
+    private const string MediaAssets = "/api/v1/item-promotions/media-assets";
+
+    private static MultipartFormDataContent ImageForm(byte[] bytes, string contentType = "image/png")
+    {
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+
+        return new MultipartFormDataContent { { file, "Image", "topo.png" } };
+    }
+
+    [SkippableFact]
+    public async Task AnUploadedPicture_SavedAsTheHero_IsWhatTheStorefrontShows()
+    {
+        // What the settings screen does: send the file, put the answer in the
+        // field, save the form.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var client = await AuthenticatedClientAsync();
+        var bytes = TestData.UniquePng();
+
+        var upload = await client.PostAsync(MediaAssets, ImageForm(bytes));
+        Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
+
+        var asset = await upload.Content.ReadFromJsonAsync<MediaAssetDto>();
+        Assert.StartsWith("/images/promotions/", asset!.Url, StringComparison.Ordinal);
+        Assert.Equal("image/png", asset.MimeType);
+
+        var update = Valid();
+        update.HeroImageUrl = asset.Url;
+        (await client.PutAsJsonAsync("/api/v1/store-settings", update)).EnsureSuccessStatusCode();
+
+        using var anonymous = _fixture.CreateClient();
+        var saved = await anonymous.GetFromJsonAsync<StoreSettingsDto>("/api/v1/store-settings");
+        Assert.Equal(asset.Url, saved!.HeroImageUrl);
+
+        // And the address answers with the very bytes that were sent.
+        Assert.Equal(bytes, await anonymous.GetByteArrayAsync(saved.HeroImageUrl));
+    }
+
+    [SkippableFact]
+    public async Task TheSamePictureTwice_IsOneAsset()
+    {
+        // The library's deduplication, as for promotions: choosing the file
+        // again after a failed save must not leave two copies in the bucket.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var client = await AuthenticatedClientAsync();
+        var bytes = TestData.UniquePng();
+
+        var first = await (await client.PostAsync(MediaAssets, ImageForm(bytes)))
+            .Content.ReadFromJsonAsync<MediaAssetDto>();
+        var second = await (await client.PostAsync(MediaAssets, ImageForm(bytes)))
+            .Content.ReadFromJsonAsync<MediaAssetDto>();
+
+        Assert.Equal(first!.Id, second!.Id);
+        Assert.Equal(first.Url, second.Url);
+    }
+
+    [SkippableFact]
+    public async Task AnUpload_IsRefused_WithoutAToken_OrWhenItIsNotAPicture()
+    {
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        using var anonymous = _fixture.CreateClient();
+        using var client = await AuthenticatedClientAsync();
+
+        var stranger = await anonymous.PostAsync(MediaAssets, ImageForm(TestData.UniquePng()));
+        Assert.Equal(HttpStatusCode.Unauthorized, stranger.StatusCode);
+
+        // Judged by its bytes, not by the type the browser claims for it.
+        var text = await client.PostAsync(
+            MediaAssets, ImageForm("<svg xmlns='http://www.w3.org/2000/svg'/>"u8.ToArray(), "image/png"));
+        Assert.Equal(HttpStatusCode.BadRequest, text.StatusCode);
+        Assert.Equal(
+            "Formato de imagem inválido. Envie JPEG, PNG ou WebP.",
+            await text.Content.ReadAsStringAsync());
+    }
+
+    [SkippableFact]
+    public async Task TheHeroPicture_IsStoredAsAPath_AndShownOnTheBucketsDomain()
+    {
+        // As promotion images are: the row names no domain, so moving the
+        // bucket stays a configuration change and never a data migration.
+        Skip.IfNot(_fixture.DockerAvailable, "Docker is not available.");
+        const string onTheBucket = "https://img.example.com/images/promotions/topo.webp";
+
+        await using var host = _fixture.WithWebHostBuilder(b =>
+            b.UseSetting("Storage:PublicBaseUrl", "https://img.example.com"));
+        using var admin = host.CreateClient();
+        admin.DefaultRequestHeaders.Authorization = new("Bearer", await LoginHelper.GetAccessTokenAsync(admin));
+
+        try
+        {
+            // The URL the upload answered with, as the form sends it back.
+            var update = Valid();
+            update.HeroImageUrl = onTheBucket;
+            var response = await admin.PutAsJsonAsync("/api/v1/store-settings", update);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+
+            using (var scope = _fixture.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                Assert.Equal(
+                    "/images/promotions/topo.webp",
+                    await db.StoreSettings.Select(s => s.HeroImageUrl).SingleAsync());
+            }
+
+            Assert.Equal(onTheBucket, (await response.Content.ReadFromJsonAsync<StoreSettingsDto>())!.HeroImageUrl);
+
+            using var anonymous = host.CreateClient();
+            var read = await anonymous.GetFromJsonAsync<StoreSettingsDto>("/api/v1/store-settings");
+            Assert.Equal(onTheBucket, read!.HeroImageUrl);
+
+            // A file of the site itself is relative too, and is not the bucket's.
+            update.HeroImageUrl = "/topo.jpg";
+            var own = await admin.PutAsJsonAsync("/api/v1/store-settings", update);
+            Assert.Equal("/topo.jpg", (await own.Content.ReadFromJsonAsync<StoreSettingsDto>())!.HeroImageUrl);
+        }
+        finally
+        {
+            // Each host keeps its own cache (ADR 0009): this one's write is news
+            // to the fixture's, which would go on serving what it held before.
+            using var fixtureAdmin = await AuthenticatedClientAsync();
+            (await fixtureAdmin.PutAsJsonAsync("/api/v1/store-settings", Valid())).EnsureSuccessStatusCode();
+        }
     }
 
     // ===============================
