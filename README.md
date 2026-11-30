@@ -6,7 +6,7 @@
 ![Vue.js](https://img.shields.io/badge/Vue.js-3-42B883?style=for-the-badge&logo=vue.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
-![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis&logoColor=white)
+![Cloudflare](https://img.shields.io/badge/Cloudflare-Pages%20%C2%B7%20R2-F38020?style=for-the-badge&logo=cloudflare&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
 </div>
@@ -30,7 +30,15 @@ dados, editáveis numa tela de administração.
 
 **Vitrine (público, sem login)**
 
-- Grade de promoções com scroll infinito, atualizada em tempo real via SignalR
+- Topo com a marca da loja: imagem, título, slogan e o que a loja oferece
+  (retirada, entrega, pedido mínimo); o nome da loja ganha linha própria a partir
+  de 768 px. A imagem é configurada em `/admin/settings`: "Enviar imagem" (JPEG,
+  PNG ou WebP, até 5 MB, guardada junto das imagens das promoções) ou, no campo
+  "URL da imagem do topo", um caminho do site, como `/topo.jpg` em
+  `frontend/public/`, ou um endereço https. Em branco, ou se não carregar,
+  aparece um placeholder neutro
+- Grade de promoções com scroll infinito, servida do cache da Cloudflare: uma
+  alteração no admin aparece para quem abre a loja em até ~1 minuto
 - Busca por nome, filtro por categoria e faixa de preço, cinco ordenações
 - Carrinho no navegador, com retirada ou entrega conforme as regras da loja
 - Checkout que monta a mensagem de WhatsApp com o pedido
@@ -74,32 +82,44 @@ adicionar uma — a asserção roda contra o modelo EF mapeado, não contra o te
 código. Os eventos brutos são agregados em `analytics_daily` e apagados após a
 retenção.
 
-A página `/privacy` explica isso ao visitante da loja.
+A página `/about` ("Sobre e Privacidade", no rodapé) explica isso ao visitante da
+loja, junto com quem é a loja e como comprar; o endereço antigo `/privacy` leva
+à mesma página.
 
 ---
 
 ## Arquitetura
 
+**Produção** — o mais barato possível, com a borda da Cloudflare absorvendo o
+tráfego ([ADR 0009](docs/adr/0009-cloudflare-na-frente-ec2-so-com-api-e-banco.md)),
+e a API numa VPS Lightsail com deploy contínuo ([ADR 0010](docs/adr/0010-lightsail-e-deploy-continuo.md)).
+Passo a passo em [`deploy/README.md`](deploy/README.md):
+
 ```
-                    Navegador
-                        │
-                        ▼
-              nginx  (frontend)
-        /  ·  /api/  ·  /images/  ·  /promotionsHub
-                        │
-                        ▼
-              ASP.NET Core 9  (backend)
-              Controllers → Services → EF Core
-                    │              │
-                    ▼              ▼
-              MySQL 8          Redis 7
-            (migrations)   (cache versionado)
+                              Navegador
+              ┌──────────────────┼──────────────────────┐
+              ▼                  ▼                      ▼
+     loja.<domínio>      api.<domínio>           img.<domínio>
+   Cloudflare Pages    cache da Cloudflare        Cloudflare R2
+   (SPA, estático)     (leituras públicas,      (imagens, imutáveis)
+                         ~1 min) │
+                                 ▼  Cloudflare Tunnel (nenhuma porta aberta)
+                     ┌──── Lightsail (2 GB, x86) ────┐
+                     │  ASP.NET Core 9 → MySQL 8.4   │
+                     │  cache em memória (ADR 0006)  │
+                     └───────────────────────────────┘
 ```
 
-O nginx serve o SPA e é o único host público: o frontend chama `/api/v1` relativo,
-então não há URL de backend embutida no bundle. Migrations são aplicadas por um
-serviço `migrator` separado, que roda até o fim antes de o backend subir — DDL não
-fica acoplado ao boot da API.
+O SPA chama a API pela origem configurada no build (`VITE_API_BASE_URL`). As
+leituras públicas saem com `Cache-Control: public, s-maxage` e são servidas pela
+borda; a VPS recebe só o que muda dados, o admin e uma requisição por URL por
+minuto em cada ponto da Cloudflare. As imagens nunca passam pela VPS.
+
+**Tudo em um** — a mesma API, para testes locais e para quem prefere um servidor
+só: o nginx serve o SPA e faz proxy de `/api/` e `/images/` na mesma origem, e as
+imagens ficam no disco (`docker-compose.yml`). Em qualquer topologia, migrations
+são aplicadas por um serviço `migrator` separado, que roda até o fim antes de a
+API subir — DDL não fica acoplado ao boot.
 
 Decisões e seus motivos estão em [`docs/adr/`](docs/adr/).
 
@@ -110,11 +130,11 @@ Decisões e seus motivos estão em [`docs/adr/`](docs/adr/).
 | Camada | Tecnologia |
 |---|---|
 | Frontend | Vue 3, TypeScript, Vite 7, Pinia, vue-router, vue-i18n, Bootstrap 5 |
-| Backend | ASP.NET Core 9, EF Core 9 (Pomelo MySQL), SignalR, Serilog, OpenTelemetry |
-| Dados | MySQL 8, Redis 7 |
+| Backend | ASP.NET Core 9, EF Core 9 (Pomelo MySQL), AWS SDK S3 (para o R2), Serilog, OpenTelemetry |
+| Dados | MySQL 8.4 LTS; cache de leitura em memória; imagens no Cloudflare R2 ou em disco |
 | Auth | JWT + refresh token rotativo em cookie HttpOnly, PBKDF2-HMAC-SHA256 (600 000 iterações) |
-| Testes | xUnit + Testcontainers (MySQL e Redis reais), Vitest, Playwright |
-| Infra | Docker Compose, nginx, GitHub Actions, GHCR, Trivy |
+| Testes | xUnit + Testcontainers (MySQL e MinIO reais), Vitest, Playwright |
+| Infra | Cloudflare Pages, R2, Tunnel e cache; Lightsail; Docker Compose; GitHub Actions (CI e deploy); nginx no modo tudo-em-um |
 
 ---
 
@@ -132,12 +152,11 @@ cp .env.example .env      # Windows: copy .env.example .env
 
 **2. Preencher o `.env`.** O `.env.example` vem com as senhas **em branco** de
 propósito — nenhum placeholder versionado que possa chegar a um servidor por
-descuido. Copiar sem preencher não sobe a stack. As sete obrigatórias:
+descuido. Copiar sem preencher não sobe a stack. As seis obrigatórias:
 
 ```
 MYSQL_ROOT_PASSWORD=     MYSQL_USER=     MYSQL_PASSWORD=
-REDIS_PASSWORD=          JWT_SIGNING_KEY=
-ADMIN_SEED_USERNAME=     ADMIN_SEED_PASSWORD=
+JWT_SIGNING_KEY=         ADMIN_SEED_USERNAME=     ADMIN_SEED_PASSWORD=
 ```
 
 `JWT_SIGNING_KEY` precisa de 32+ caracteres — a API recusa subir com menos.
@@ -146,10 +165,22 @@ valores: o compose expande `$` e trata `#` como comentário.
 
 **3. Conferir e subir:**
 
+```powershell
+.\scripts\env-doctor.ps1     # Windows
+```
+
 ```bash
-docker compose config >/dev/null && echo ok    # valida sem iniciar nada
+./scripts/env-doctor.sh       # Linux/macOS
 docker compose up --build -d
 ```
+
+O `env-doctor` lê o `.env`, não muda nada e nunca imprime uma senha — só se está
+preenchida e de que tamanho. Ele checa o que o `docker compose config` sozinho
+não explica: o arquivo salvo como `.env.txt` (o Explorer esconde a extensão), o
+arquivo em UTF-16 (o `>` do PowerShell 5.1 grava assim e o compose lê como
+ruído), um `$` ou um ` #` que o compose come em silêncio, e uma
+`JWT_SIGNING_KEY` curta demais — que passa pelo compose e derruba a API depois.
+No fim ele roda o próprio `docker compose config` como confirmação.
 
 Se faltar alguma obrigatória, o compose para imediatamente nomeando a variável,
 em vez de deixar o MySQL falhar depois com `container storefront_db is unhealthy`.
@@ -184,6 +215,18 @@ sobe tudo. Ao final imprime as URLs e o usuário e senha do admin.
 | Administração | <http://localhost:8080/login> |
 | Swagger | <http://localhost:5001/swagger> |
 
+Se alguma dessas portas já estiver ocupada, o script avisa antes de subir
+qualquer coisa e aceita outras — no Windows o IIS costuma ficar com a 8080, e o
+Hyper-V e o WSL2 reservam faixas que o `netstat` mostra como livres:
+
+```powershell
+.\scripts\test-up.ps1 -StorefrontPort 8081 -ApiPort 5002
+```
+
+```bash
+STOREFRONT_PORT=8081 API_PORT=5002 ./scripts/test-up.sh
+```
+
 Ela usa nome de projeto, containers, portas e volumes próprios, então convive
 com uma instalação real na mesma máquina sem tocar no banco dela. Para derrubar
 e apagar os dados:
@@ -197,10 +240,23 @@ docker compose --env-file .env.test \
 > ligados, e publica as portas apenas em `127.0.0.1`. Não use para nada além de
 > olhar o projeto na sua máquina.
 
+### Simular a produção (Cloudflare + Lightsail) na máquina
+
+```powershell
+.\scripts\cloud-local-up.ps1
+```
+
+Sobe a API e o MySQL como na VPS (mesma configuração de memória), um MinIO no
+papel do R2, e serve a vitrine com o emulador oficial do Cloudflare Pages
+(`wrangler pages dev`) — em **origens diferentes**, como em produção. É o que
+exercita CORS, o cookie de login entre origens, o beacon de analytics e as
+imagens vindas de outro host. Vitrine em <http://127.0.0.1:8788>; credenciais em
+`deploy/local-cloud/.env.cloudsim`. Detalhes em [`deploy/README.md`](deploy/README.md).
+
 Sem Docker, para desenvolvimento:
 
 ```bash
-# Backend — precisa de MySQL e Redis acessíveis
+# Backend — precisa de um MySQL acessível
 cd backend
 dotnet ef database update
 dotnet run
@@ -219,7 +275,7 @@ estão em [`docs/OPERACOES.md`](docs/OPERACOES.md).
 ## Testes
 
 ```bash
-# Backend — Testcontainers sobe MySQL e Redis de verdade
+# Backend — Testcontainers sobe MySQL e MinIO (S3, no papel do R2) de verdade
 cd backend && dotnet test
 
 # Frontend
@@ -244,32 +300,41 @@ Pharmacy-System
 │   ├── Services/            regras de negócio
 │   ├── Data/                AppDbContext
 │   ├── Migrations/          dono do schema
-│   ├── DTOs/  Models/  Mapping/  Hubs/  Options/  Infrastructure/
+│   ├── DTOs/  Models/  Mapping/  Options/  Infrastructure/
 │   └── Dockerfile           build, migrations-build, migrator, api
 ├── frontend/                Vue 3 + Vite
 │   └── src/                 views, components, stores, services, i18n, utils
 ├── tests/                   Storefront.Api.Tests (fora de backend/: o SDK web engloba **/*.cs)
 ├── database/upgrades/       baseline para bases criadas antes das migrations
+├── deploy/
+│   ├── lightsail/           produção: compose (API + MySQL + cloudflared), deploy, backup, bootstrap da VPS
+│   ├── local-cloud/         a mesma divisão, simulada na máquina
+│   └── README.md            passo a passo Cloudflare + Lightsail + GitHub
 ├── docs/                    plano, runbook, ADRs, modelo de dados
-├── scripts/backup.sh
-└── docker-compose.yml       db, redis, migrator, backend, frontend
+├── scripts/                 test-up, cloud-local-up, env-doctor, backup
+└── docker-compose.yml       tudo em um: db, migrator, backend, frontend (nginx)
 ```
 
 ---
 
 ## CI/CD
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) em todo push e PR:
+[`ci.yml`](.github/workflows/ci.yml) em todo pull request, e antes de todo deploy:
 
 - **Backend** — build Release com `TreatWarningsAsErrors`, `dotnet format --verify-no-changes`,
   `dotnet ef migrations has-pending-model-changes` (falha se o modelo divergir das
   migrations) e `dotnet test`
 - **Frontend** — `type-check`, `eslint`, `prettier --check`, `vitest`, `build`
 - **E2E** — Playwright em chromium
-- **Compose** — valida as duas stacks contra `.env.example`
+- **Compose** — valida todas as stacks, a de produção inclusive, contra os `.env.example`
+- **Deploy scripts** — ShellCheck e o bit de execução dos scripts que rodam na VPS
 
-[`docker.yml`](.github/workflows/docker.yml) publica `storefront-backend`,
-`storefront-migrator` e `storefront-frontend` no GHCR e roda Trivy.
+A cada push na `main`, [`release.yml`](.github/workflows/release.yml) roda o CI,
+publica `storefront-backend` e `storefront-migrator` no GHCR (`sha-<commit>`),
+passa o Trivy e chama [`deploy.yml`](.github/workflows/deploy.yml): a API vai para a
+VPS por SSH, com dump do banco antes e rollback automático se ela não subir, e
+depois a vitrine vai para o Pages. Para voltar a uma versão, rode o **Deploy** à
+mão com o commit dela. Configuração em [`deploy/README.md`](deploy/README.md).
 
 ---
 
