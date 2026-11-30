@@ -4,6 +4,20 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### Contato da loja no `.env`
+
+- **Endereço, cidade, telefone, e-mail e o local do mapa** também entram pelo
+  `.env` (`STORE_ADDRESS`, `STORE_CITY`, `STORE_PHONE`, `STORE_EMAIL`,
+  `STORE_MAP_QUERY`), como o nome e a moeda. Antes, só o admin os preenchia, e uma
+  loja nova subia sem contato nenhum, sem mapa e sem a cidade de entrega padrão.
+  - Valem só na primeira subida, com a tabela de configurações vazia; depois o
+    admin manda nelas. Numa instalação que já tem configuração, edite pelo admin.
+  - As mesmas regras do admin: um valor longo demais ou um e-mail inválido é
+    ignorado, com um aviso no log. A linha de configuração é criada mesmo assim,
+    em vez de a gravação inteira falhar e a loja subir com os padrões.
+  - `STORE_MAP_QUERY` vazio usa endereço + cidade; coordenadas
+    (`-25.4372,-54.4167`) dão o ponto exato no mapa e no link "Ver no mapa".
+
 ### Produção: Lightsail, MySQL 8.4 e deploy contínuo ([ADR 0010](docs/adr/0010-lightsail-e-deploy-continuo.md))
 
 - **A API sai de uma VPS Lightsail** (Ubuntu 24.04, 2 GB, x86), no lugar da EC2

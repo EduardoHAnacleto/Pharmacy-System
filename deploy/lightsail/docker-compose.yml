@@ -123,6 +123,11 @@ services:
       Store__CountryCode: ${STORE_COUNTRY_CODE:-}
       Store__TimeZone: ${STORE_TIME_ZONE:-}
       Store__LogoUrl: ${STORE_LOGO_URL:-}
+      Store__Address: ${STORE_ADDRESS:-}
+      Store__City: ${STORE_CITY:-}
+      Store__MapQuery: ${STORE_MAP_QUERY:-}
+      Store__Phone: ${STORE_PHONE:-}
+      Store__Email: ${STORE_EMAIL:-}
       Store__WhatsAppNumber: ${STORE_WHATSAPP_NUMBER:-}
       Analytics__RawRetentionDays: ${ANALYTICS_RAW_RETENTION_DAYS:-90}
       # Comma-separated, first one the default; empty enables every language.
