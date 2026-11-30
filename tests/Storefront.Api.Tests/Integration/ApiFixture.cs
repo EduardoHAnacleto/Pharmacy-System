@@ -42,7 +42,7 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         try
         {
             _mysql = new MySqlBuilder()
-                .WithImage("mysql:8.0")
+                .WithImage("mysql:8.4")
                 .WithDatabase("pharmacy_test")
                 .WithUsername("pharmacy")
                 .WithPassword("pharmacy")
@@ -88,10 +88,17 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     {
         var name = $"fresh_{Guid.NewGuid():N}"[..20];
 
+        // Generous timeouts: creating and migrating a whole database is the
+        // heaviest thing a test does, and on a loaded machine - a CI runner's two
+        // cores, a build running alongside - the defaults (15 s to connect, 30 s
+        // per command) failed it now and then with "Connect Timeout expired",
+        // a test failing for the machine's speed rather than for the code.
         var root = new MySqlConnector.MySqlConnectionStringBuilder(_mysql!.GetConnectionString())
         {
             UserID = "root",
             Database = string.Empty,
+            ConnectionTimeout = 60,
+            DefaultCommandTimeout = 120,
         };
 
         await using (var connection = new MySqlConnector.MySqlConnection(root.ConnectionString))

@@ -154,7 +154,8 @@ contra um schema desatualizado.
 
 Não há Redis desde a [ADR 0009](adr/0009-cloudflare-na-frente-ec2-so-com-api-e-banco.md):
 o cache de leitura vive na memória da API e não tem como ficar fora do ar sozinho.
-Produção (Cloudflare + EC2) tem o próprio passo a passo em [`deploy/README.md`](../deploy/README.md).
+Produção (Cloudflare + Lightsail) tem o próprio passo a passo em [`deploy/README.md`](../deploy/README.md),
+incluindo deploy, rollback, backup e restauração na VPS.
 
 ---
 
@@ -263,12 +264,16 @@ docker run --rm \
 
 | Workflow | Dispara em | Faz |
 |---|---|---|
-| `ci.yml` | PR e push na `main` | build do backend em Release com warnings-as-errors, `dotnet format`, checagem de migration pendente; type-check, lint, prettier e build do frontend; validação dos dois stacks de compose |
-| `docker.yml` | push na `main` e tags `v*` | build e push de `pharmacy-backend`, `pharmacy-migrator` e `pharmacy-frontend` no GHCR, com scan Trivy |
+| `ci.yml` | PR, e chamado pelo `release.yml` | build do backend em Release com warnings-as-errors, `dotnet format`, checagem de migration pendente, testes com MySQL 8.4; type-check, lint, prettier, Vitest e build do frontend; E2E (Chromium); validação de todos os stacks de compose; ShellCheck dos scripts da VPS |
+| `release.yml` | push na `main` e tags `v*` | CI, depois `storefront-backend`, `storefront-migrator` e `storefront-frontend` no GHCR (`sha-<commit>`, `main`, `latest`, versão), depois Trivy e, na `main`, o deploy |
+| `deploy.yml` | chamado pelo `release.yml`; à mão para rollback | API na VPS por SSH (`deploy/lightsail/bin/release`), conferência de `/health/ready` pela Cloudflare, depois a vitrine no Pages |
 
-O Trivy roda em modo relatório (`continue-on-error`) e publica no Security tab.
-Falhar o publish por CVE de imagem base bloquearia deploy por algo que este
-repositório não tem como corrigir.
+O Trivy roda num job à parte, só com leitura, em modo relatório
+(`continue-on-error`), e publica no Security tab. Falhar o release por CVE de
+imagem base bloquearia deploy por algo que este repositório não tem como corrigir.
+
+Toda action é fixada pelo SHA do commit, com a versão no comentário. Para
+atualizar uma, troque o SHA e o comentário juntos (`gh api repos/<dono>/<action>/commits/<tag> --jq .sha`).
 
 ### Pendente de configuração manual
 
@@ -276,7 +281,7 @@ repositório não tem como corrigir.
 repositório. Em *Settings → Branches → Add rule* para `main`:
 
 - Require a pull request before merging
-- Require status checks to pass: `Backend`, `Frontend`, `Compose`
+- Require status checks to pass: `Backend`, `Frontend`, `E2E`, `Compose`, `Deploy scripts`
 - Require branches to be up to date before merging
 
 ### `VITE_WHATSAPP_NUMBER` não é mais usado

@@ -6,6 +6,12 @@
 (o esquema de chave versionada continua valendo) e o "nginx como único host
 público" do README.
 
+> **Atualização (2026-11-30, [ADR 0010](0010-lightsail-e-deploy-continuo.md)):**
+> o host da API passou da EC2 para uma VPS Lightsail (x86, 2 GB), o MySQL para
+> o 8.4 LTS, e o deploy deixou de ser manual: um push na `main` testa, publica
+> as imagens e implanta. `deploy/ec2/` virou `deploy/lightsail/`. O resto desta
+> decisão vale como está.
+
 ## Contexto
 
 O objetivo é rodar a loja pelo menor custo possível, com o menor número de

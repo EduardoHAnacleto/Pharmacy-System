@@ -6,11 +6,11 @@
 # against this API and serves it with `wrangler pages dev`, Cloudflare's own
 # Pages emulator.
 #
-#   Production (deploy/ec2 + Cloudflare)     Here
+#   Production (deploy/lightsail + Cloudflare) Here
 #   ------------------------------------     ------------------------------
 #   Pages, loja.<domain>                     wrangler pages dev, 127.0.0.1:8788
-#   API on EC2 behind a Tunnel, api.<domain> this `api`, 127.0.0.1:5101
-#   MySQL on EC2, low-memory.cnf             this `db`, the same .cnf
+#   API on Lightsail, Tunnel, api.<domain>     this `api`, 127.0.0.1:5101
+#   MySQL on Lightsail, low-memory.cnf         this `db`, the same .cnf
 #   R2 bucket on img.<domain>                MinIO, 127.0.0.1:9100
 #
 # What it reproduces is the part that broke when the pieces were split: the
@@ -23,8 +23,8 @@ name: storefront-cloudsim
 
 services:
   db:
-    # The production image, low-memory.cnf baked in (see ../ec2/mysql/Dockerfile).
-    build: ../ec2/mysql
+    # The production image, low-memory.cnf baked in (see ../lightsail/mysql/Dockerfile).
+    build: ../lightsail/mysql
     image: storefront-cloudsim-db:local
     restart: "no"
     environment:
@@ -104,7 +104,7 @@ services:
       storage-init:
         condition: service_completed_successfully
     environment:
-      # Production, as on EC2: no Swagger, no developer exception page, and the
+      # Production, as on Lightsail: no Swagger, no developer exception page, and the
       # refresh cookie marked Secure (browsers accept that on 127.0.0.1).
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: >-

@@ -1,17 +1,25 @@
-# Deploy: Cloudflare na frente, EC2 com a API e o banco
+# Deploy: Cloudflare na frente, Lightsail com a API e o banco
 
-O porquê de cada escolha está no
-[ADR 0009](../docs/adr/0009-cloudflare-na-frente-ec2-so-com-api-e-banco.md). Aqui
-fica o como.
+O porquê de cada escolha está nos ADRs
+[0009](../docs/adr/0009-cloudflare-na-frente-ec2-so-com-api-e-banco.md) (a divisão)
+e [0010](../docs/adr/0010-lightsail-e-deploy-continuo.md) (o host e o deploy).
+Aqui fica o como.
 
 ```
 loja.<domínio>  → Cloudflare Pages   (o SPA; estático, servido da borda)
-api.<domínio>   → cache da Cloudflare → Tunnel → EC2: API + MySQL
-img.<domínio>   → Cloudflare R2      (imagens das promoções, imutáveis)
+api.<domínio>   → cache da Cloudflare → Tunnel → Lightsail: API + MySQL 8.4
+img.<domínio>   → Cloudflare R2      (imagens, imutáveis)
+
+push na main → CI → imagens no GHCR → API na VPS (SSH) → SPA no Pages
 ```
 
 Troque `<domínio>` pelo seu domínio, que precisa estar na Cloudflare (registrado
-lá ou com os nameservers apontados para ela).
+lá ou com os nameservers apontados para ela). Loja e API precisam ficar sob o
+**mesmo** domínio: o cookie de login é `SameSite=Strict`, e uma loja em
+`*.pages.dev` não manteria a sessão do admin.
+
+A ordem é a destas seções: Cloudflare, VPS, GitHub, primeiro deploy. Cada uma
+deixa pronto o que a próxima pede.
 
 ---
 
@@ -19,25 +27,26 @@ lá ou com os nameservers apontados para ela).
 
 | Peça | Custo |
 |---|---|
-| Pages | gratuito (arquivos estáticos não são cobrados por requisição) |
-| Cache da Cloudflare, Tunnel | gratuitos |
+| Pages, cache da Cloudflare, Tunnel | gratuitos |
 | R2 | 10 GB e as operações de leitura iniciais gratuitos; **sem cobrança de saída** |
-| EC2 t4g.small (2 vCPU ARM, 2 GB) | o maior item — ~US$ 12/mês sob demanda em us-east-1; São Paulo (sa-east-1) custa bem mais; menos com Savings Plan |
-| EBS gp3 20 GB | ~US$ 1,60/mês em us-east-1 |
-| IPv4 público | ~US$ 3,60/mês (a AWS cobra todo IPv4 público, mesmo sem porta aberta) |
+| Lightsail, 2 GB / 2 vCPU / 60 GB SSD, **com IPv4** | US$ 12/mês na consulta de novembro de 2026, com 3 TB de tráfego no pacote ([preços](https://aws.amazon.com/lightsail/pricing)) |
+| IP estático do Lightsail | gratuito enquanto estiver ligado a uma instância |
+| Snapshots automáticos do Lightsail | cobrados por GB guardado; veja a página de preços |
+| GitHub Actions e GHCR | gratuitos num repositório público |
 
-Confira os preços da sua região na calculadora da AWS antes de decidir: a
-latência até a EC2 pesa pouco aqui, porque quase toda leitura sai da borda da
-Cloudflare, e a região mais barata pode ser a escolha certa.
+**Não use o plano só IPv6**, mesmo mais barato: o GHCR e o GitHub ainda não
+respondem por IPv6, então a VPS não conseguiria baixar as imagens nem receber
+o deploy.
 
-O IPv4 só é necessário para a instância sair para a internet (puxar imagens,
-falar com a Cloudflare). Nenhuma porta de entrada é aberta.
+O Lightsail só tem instâncias x86, e as imagens saem `linux/amd64`. A latência
+até a VPS pesa pouco, porque quase toda leitura sai da borda da Cloudflare:
+escolha a região pelo preço.
 
 ---
 
 ## 1. Cloudflare
 
-### 1.1 R2 — imagens
+### 1.1 R2: imagens
 
 1. **R2 › Create bucket**: `storefront-images` (ou o nome que preferir).
 2. No bucket, **Settings › Custom Domains › Connect Domain**: `img.<domínio>`.
@@ -51,17 +60,28 @@ Imagens não precisam de Cache Rule: a extensão `.png/.jpg/.webp` já é cache�
 por padrão, e cada objeto sai da API com `Cache-Control: public, max-age=31536000,
 immutable`.
 
-### 1.2 Tunnel — acesso à EC2 sem porta aberta
+### 1.2 R2: backups do banco (recomendado)
+
+O banco mora só na VPS. Uma cópia fora dela é o que salva a loja se a instância
+se perder.
+
+1. **Create bucket**: `storefront-backups`. **Sem** domínio público.
+2. Um token **só para ele**, também *Object Read & Write*. Não reaproveite o das
+   imagens: quem tivesse um não deveria apagar o outro.
+3. **Settings › Object lifecycle rules**: apagar objetos com mais de 30 dias (ou
+   o prazo que quiser). Sem isso, os dumps diários se acumulam.
+
+### 1.3 Tunnel: acesso à VPS sem porta HTTP aberta
 
 1. **Networking › Tunnels › Create a tunnel** (tipo *cloudflared*), nome
    `storefront`. Copie o **token** do comando de instalação para Docker.
 2. No tunnel, **Routes › Add route › Published application**:
    - Hostname: `api` · domínio `<domínio>`
-   - Service URL: `http://api:80` (o nome do serviço no compose da EC2)
+   - Service URL: `http://api:80` (o nome do serviço no compose da VPS)
 
    O painel cria sozinho o registro DNS de `api.<domínio>`.
 
-### 1.3 Cache Rule — leituras públicas da API
+### 1.4 Cache Rule: leituras públicas da API
 
 **Caching › Cache Rules › Create rule**:
 
@@ -80,105 +100,183 @@ quanto tempo, é a API: as leituras públicas saem com
 `Cache-Control: public, max-age=15, s-maxage=45`, e todo o resto — admin, login,
 erros — sai `no-store`. Sem a regra, a Cloudflare não guarda JSON nenhum.
 
-### 1.4 Pages — o SPA
+### 1.5 Pages: o projeto e o token do deploy
 
-**Workers & Pages › Create › Pages › Connect to Git** (ou envio manual, abaixo):
-
-| Campo | Valor |
-|---|---|
-| Root directory | `frontend` |
-| Build command | `npm run build-only` |
-| Build output | `dist` |
-| Variável de ambiente | `VITE_API_BASE_URL` = `https://api.<domínio>` |
-| Variável de ambiente | `VITE_ENABLED_LOCALES` = o mesmo valor de `ENABLED_LOCALES` no `.env` da EC2 (vazio = todos) |
-| Variável de ambiente | `NODE_VERSION` = `22` |
-
-`VITE_ENABLED_LOCALES` deixa a página no idioma padrão desde a primeira pintura —
-`<html lang>`, título, prévia de link e nome do app instalado — em vez de português
-até a API responder. Um idioma sem tradução faz o build falhar, com o motivo. A
-API continua decidindo em tempo de execução: se as duas listas divergirem, vale a
-dela assim que as configurações chegam, e só a primeira pintura fica errada.
-
-Depois, **Custom domains**: `loja.<domínio>`.
-
-Sem Git (nada de CI por enquanto), dá para publicar da sua máquina:
+O GitHub Actions publica o SPA. O projeto só precisa existir, sem integração com o
+Git, que construiria tudo uma segunda vez:
 
 ```powershell
 cd frontend
-$env:VITE_API_BASE_URL = 'https://api.<domínio>'; $env:VITE_ENABLED_LOCALES = 'pt-BR'; npm run build-only
-Remove-Item Env:VITE_API_BASE_URL, Env:VITE_ENABLED_LOCALES
-npx --yes wrangler@4.168.0 pages deploy dist --project-name storefront
+npx --yes wrangler@4.168.0 login
+npx --yes wrangler@4.168.0 pages project create storefront --production-branch main
 ```
 
-A remoção das duas variáveis não é cosmética: deixadas na sessão, elas entram no
-próximo build ou teste rodado ali.
+Depois, no painel: **Workers & Pages › storefront › Custom domains**: `loja.<domínio>`.
+
+O token que o workflow usa: **My Profile › API Tokens › Create Token › Custom
+token**, permissão **Account › Cloudflare Pages › Edit**, só na sua conta. Ele
+vai para o GitHub (seção 3), e não para a VPS, que não guarda nenhum token da
+Cloudflare além do do Tunnel.
 
 Rotas do SPA (`/cart`, `/admin`...) funcionam sem configuração: sem um `404.html`,
 o Pages devolve o `index.html`. O `public/_headers` deixa os arquivos de
-`/assets/` cacheáveis por um ano no navegador.
+`/assets/` cacheáveis por um ano e aplica os cabeçalhos de segurança (HSTS,
+`nosniff`, proibição de enquadrar a página, `Referrer-Policy`,
+`Permissions-Policy`).
 
 ---
 
-## 2. EC2
+## 2. Lightsail
 
-### 2.1 Instância
+### 2.1 A chave do deploy
 
-- **AMI:** Amazon Linux 2023 (arm64) · **tipo:** `t4g.small`
-- **Disco:** gp3, 20 GB
-- **Security group:** **nenhuma regra de entrada.** Administre pelo *Session
-  Manager* (SSM), ou libere SSH só para o seu IP.
-
-Instale o Docker e o plugin compose:
-
-```bash
-sudo dnf install -y docker
-sudo systemctl enable --now docker
-sudo mkdir -p /usr/local/lib/docker/cli-plugins
-sudo curl -fsSL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64" \
-  -o /usr/local/lib/docker/cli-plugins/docker-compose
-sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
-```
-
-### 2.2 Imagens
-
-Sem CI, as imagens são construídas na sua máquina, para ARM. Os estágios que
-compilam rodam na arquitetura da sua máquina e só o resultado sai arm64, então
-não há emulação lenta:
+Uma chave **só para o CI**, sem senha, gerada na sua máquina:
 
 ```powershell
-docker buildx build --platform linux/arm64 --target api      -t local/storefront-backend:latest  --load backend
-docker buildx build --platform linux/arm64 --target migrator -t local/storefront-migrator:latest --load backend
-docker save local/storefront-backend:latest local/storefront-migrator:latest -o storefront-images.tar
+ssh-keygen -t ed25519 -N '""' -C github-actions-deploy -f "$HOME\.ssh\storefront-deploy"
 ```
 
-Copie o `.tar` para a instância, carregue com `docker load -i storefront-images.tar`
-e use `IMAGE_PREFIX=local` no `.env` da EC2. Alternativa: marcar com o nome do
-GHCR, `docker push`, e manter `IMAGE_PREFIX` apontando para lá.
+A pública (`storefront-deploy.pub`) vai para o launch script abaixo; a privada
+(`storefront-deploy`) vai para o GitHub (seção 3), e de nenhum outro lugar
+precisa. Na VPS, ela fica presa a um comando: só consegue pedir "implante o commit
+X", e só se a `main` contiver X.
 
-### 2.3 Subir
+### 2.2 A instância
 
-Copie `deploy/ec2/` para a instância (por exemplo, `/opt/storefront`), então:
+**Create instance**:
+
+- **Platform:** Linux/Unix · **Blueprint:** *OS Only* › **Ubuntu 24.04 LTS**
+- **Launch script** (*Add launch script*), com a sua chave pública:
+
+  ```bash
+  #!/bin/bash
+  export DEPLOY_PUBLIC_KEY='ssh-ed25519 AAAA... github-actions-deploy'
+  curl -fsSL https://raw.githubusercontent.com/EduardoHAnacleto/Pharmacy-System/main/deploy/lightsail/host/bootstrap.sh | bash
+  ```
+
+  O `bootstrap.sh` precisa já estar na `main` nesse momento. Ele instala o Docker
+  pelo repositório oficial, cria 2 GB de swap, liga as atualizações de segurança
+  automáticas (com reboot às 06:00 UTC quando o kernel pede), deixa o SSH só com
+  chave, cria o usuário `deploy` e a pasta `/opt/storefront`, e agenda o backup
+  diário. Pode ser rodado de novo sem estragar nada.
+- **Plan:** *Dual-stack* (com IPv4), **2 GB**. Não o só IPv6.
+
+Depois que ela subir:
+
+1. **Networking › Create static IP**, ligado à instância. É o endereço que o
+   GitHub vai usar.
+2. **Networking › IPv4 Firewall:** mantenha **SSH (22)** e apague **HTTP (80)**.
+   A API não recebe nada de fora a não ser pelo Tunnel. A 22 fica aberta para
+   qualquer IP porque os runners do GitHub não têm IP fixo; ela só aceita chave,
+   e a do CI só roda o deploy. Faça o mesmo em **IPv6 Firewall**.
+3. **Snapshots › Automatic snapshots:** ligue. A instância inteira, todo dia,
+   sete dias guardados.
+
+### 2.3 O `.env` da VPS
+
+Conecte pelo botão **Connect using SSH** do painel. Primeiro confira que o
+bootstrap terminou:
 
 ```bash
-cd /opt/storefront
-cp .env.example .env
-nano .env                 # preencha tudo; gere segredos com openssl rand -base64 48
-docker compose up -d      # na primeira vez também constrói a imagem do MySQL
-docker compose ps         # api (healthy), cloudflared (running), migrator (exited 0)
+sudo tail -n 12 /var/log/cloud-init-output.log
 ```
 
-O MySQL é a imagem oficial com o `mysql/low-memory.cnf` copiado para dentro
-(`mysql/Dockerfile`), e não montado: o MySQL ignora, com só um aviso no próprio
-log, um arquivo de configuração que qualquer usuário pode alterar, e um arquivo
-vindo de um checkout no Windows chega assim. Depois de editar o `.cnf`,
-`docker compose up -d --build db`.
+O fim mostra a linha da chave do host, que o GitHub vai precisar (seção 3).
+Depois preencha o `.env`:
 
-Cada serviço guarda no máximo três arquivos de log de 10 MB (`x-logging` no
-compose); sem isso, o Docker deixa os logs crescerem até lotar o disco.
+```bash
+sudo -u deploy nano /opt/storefront/.env
+```
+
+Gere cada segredo com `openssl rand -base64 48 | tr -d '/+=' | cut -c1-40`.
+
+| Chave | O quê |
+|---|---|
+| `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD` | dois segredos diferentes |
+| `JWT_SIGNING_KEY` | um segredo, 32 caracteres ou mais |
+| `STOREFRONT_ORIGIN` | `https://loja.<domínio>` |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | da seção 1.1 |
+| `R2_PUBLIC_BASE_URL` | `https://img.<domínio>` |
+| `CLOUDFLARE_TUNNEL_TOKEN` | da seção 1.3 |
+| `ADMIN_SEED_PASSWORD` | a senha do primeiro admin; apague a linha depois do primeiro login |
+| `STORE_NAME` e os outros `STORE_*` | a primeira configuração da loja, mudável depois pelo admin |
+| `BACKUP_R2_BUCKET`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` | da seção 1.2 |
+
+O arquivo é do usuário `deploy`, com modo 600. Ele nunca vai para o git nem para
+o GitHub.
 
 ---
 
-## 3. Conferir
+## 3. GitHub
+
+### 3.1 O ambiente `production` e os segredos
+
+**Settings › Environments › New environment:** `production`. Nele, em
+*Environment secrets*:
+
+| Segredo | Valor |
+|---|---|
+| `LIGHTSAIL_SSH_KEY` | o conteúdo inteiro de `storefront-deploy` (a chave **privada**) |
+| `CLOUDFLARE_API_TOKEN` | o token do Pages, da seção 1.5 |
+
+Só os jobs de deploy abrem esse ambiente. Se quiser aprovar cada deploy antes de
+ele rodar, ligue *Required reviewers* ali mesmo; e em *Deployment branches*,
+deixe só a `main`.
+
+### 3.2 As variáveis
+
+**Settings › Secrets and variables › Actions › Variables**, no **repositório**,
+não no ambiente: o workflow decide pelo valor delas se roda cada parte, e
+nesse momento as do ambiente ainda não foram carregadas.
+
+| Variável | Valor |
+|---|---|
+| `LIGHTSAIL_HOST` | o IP estático |
+| `LIGHTSAIL_KNOWN_HOSTS` | `<IP estático> ssh-ed25519 AAAA...`: a linha do fim do `cloud-init-output.log`, com o IP no lugar de `<static IP>` |
+| `API_BASE_URL` | `https://api.<domínio>` (sem barra no fim) |
+| `STOREFRONT_URL` | `https://loja.<domínio>` |
+| `PAGES_PROJECT` | `storefront` |
+| `CLOUDFLARE_ACCOUNT_ID` | o Account ID |
+| `ENABLED_LOCALES` | o mesmo valor do `.env` da VPS; não crie se ele estiver vazio |
+
+Sem `LIGHTSAIL_HOST`, a parte da API é pulada; sem `PAGES_PROJECT`, a do Pages.
+Pulada, não falha: dá para configurar uma de cada vez.
+
+`LIGHTSAIL_KNOWN_HOSTS` fixa a identidade da VPS. O deploy recusa um servidor
+que responda com outra chave, em vez de confiar no primeiro que atender.
+
+### 3.3 As imagens
+
+Ficam no GHCR do dono do repositório (`ghcr.io/eduardohanacleto/storefront-*`).
+Nada a configurar: o deploy entrega à VPS o token do próprio job, que lê os
+pacotes mesmo privados e expira com ele. A VPS não guarda credencial do GHCR.
+
+---
+
+## 4. O primeiro deploy
+
+Faça merge na `main`. Em **Actions › Release**, a sequência é CI, imagens, depois
+**Deploy**: API (Lightsail), depois Storefront (Cloudflare Pages).
+
+Na VPS, cada deploy:
+
+1. busca a `main` no GitHub e confere que ela contém o commit;
+2. tira `deploy/lightsail/` daquele commit para `/opt/storefront/releases/<commit>`;
+3. baixa as imagens `sha-<commit>` e faz o dump do banco, se ele já existir;
+4. sobe banco, migrations e API, e espera `/health/ready` por até 5 minutos;
+5. se a API não ficar saudável, **volta sozinho para a versão anterior** e o job
+   fica vermelho; se ficar, sobe o Tunnel e aponta `/opt/storefront/current`
+   para a nova versão.
+
+Depois, o workflow confere `https://api.<domínio>/health/ready` de fora, pela
+Cloudflare. É o que pega um Tunnel caído, e então publica o SPA no Pages.
+
+No primeiro, o banco nasce vazio: as migrations criam o esquema, e a API cria o
+admin (`ADMIN_SEED_*`) e a primeira configuração da loja (`STORE_*`). Entre em
+`https://loja.<domínio>/login` e, em seguida, apague `ADMIN_SEED_PASSWORD` do
+`.env`: ele só é lido com a tabela de usuários vazia, mas não precisa ficar ali.
+
+### Conferir
 
 ```bash
 # A leitura pública vem da borda depois da primeira vez:
@@ -190,24 +288,122 @@ curl -sI https://api.<domínio>/api/v1/store-settings | grep -i -E 'cf-cache-sta
 curl -sI https://api.<domínio>/api/v1/categories | grep -i -E 'cf-cache-status|cache-control'
 #   cache-control: no-store
 #   cf-cache-status: DYNAMIC
-
-# O MySQL leu o low-memory.cnf (256, 0, 40). 128, 1, 151 são os padrões:
-# o arquivo foi ignorado.
-echo 'SELECT @@innodb_buffer_pool_size DIV 1048576, @@performance_schema, @@max_connections' \
-  | docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N 2>/dev/null'
 ```
 
-Depois, abra `https://loja.<domínio>`, entre no admin, crie uma promoção com
-imagem e confirme que a URL da imagem começa por `https://img.<domínio>/`.
+Na VPS, o MySQL leu o `low-memory.cnf` se a resposta for `8.4.x 256 0 40`
+(os padrões, `128 1 151`, querem dizer que o arquivo foi ignorado):
+
+```bash
+sudo -u deploy /opt/storefront/current/bin/storefront-compose exec -T db \
+  sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -e "SELECT VERSION(), @@innodb_buffer_pool_size DIV 1048576, @@performance_schema, @@max_connections"'
+```
+
+Depois, entre no admin, crie uma promoção com imagem e confirme que a URL da
+imagem começa por `https://img.<domínio>/`.
 
 ---
 
-## 4. Migrar uma instalação existente
+## 5. No dia a dia
 
-**Banco.** No servidor antigo:
-`docker compose exec db mysqldump -uroot -p --single-transaction <banco> > dump.sql`;
-na EC2, depois do primeiro `up`:
-`docker compose exec -T db mysql -uroot -p <banco> < dump.sql`.
+### Implantar
+
+Merge na `main`. Não há passo manual.
+
+### Voltar a uma versão anterior
+
+**Actions › Deploy › Run workflow**, com o commit (os 40 caracteres) da versão
+para a qual voltar; o histórico do **Release** mostra cada um. As imagens já
+estão no GHCR: nada é reconstruído, e a API volta em cerca de um minuto. A vitrine
+é reconstruída daquele commit.
+
+Migrations **não** são desfeitas: a API antiga roda sobre o esquema novo. Isso é
+seguro enquanto a migration só acrescenta, porque uma coluna ou tabela que a
+versão antiga não conhece ela ignora. Uma migration que remove ou renomeia tem
+de ir em duas versões: primeiro o código que para de usar, depois a migration que
+remove. Fora disso, a volta é pelo dump feito antes do deploy (abaixo).
+
+### Ver o que está rodando
+
+Conectado como `ubuntu` (o usuário do painel):
+
+```bash
+sudo -u deploy /opt/storefront/current/bin/storefront-compose ps
+sudo -u deploy /opt/storefront/current/bin/storefront-compose logs -f api
+sudo -u deploy cat /opt/storefront/state/history   # cada deploy: data e commit
+```
+
+### Implantar pela própria VPS
+
+Se o GitHub estiver fora do ar, mas o GHCR não:
+
+```bash
+sudo -u deploy /opt/storefront/bin/storefront-deploy deploy <commit>
+```
+
+Com os pacotes privados, faça antes um `docker login ghcr.io` como `deploy`, com
+um token de leitura de pacotes.
+
+### Backups
+
+| Quando | Onde | Quanto tempo |
+|---|---|---|
+| antes de cada deploy | `/opt/storefront/backups/*-pre-<commit>.sql.gz` | `BACKUP_RETENTION_DAYS` (14) |
+| todo dia, 03:30 UTC | o mesmo, `*-daily.sql.gz`, e uma cópia em `BACKUP_R2_BUCKET/db/` | 14 dias no disco; no R2, a regra da seção 1.2 |
+| todo dia | snapshot da instância inteira, no Lightsail | 7 dias |
+
+```bash
+systemctl list-timers storefront-backup.timer     # quando roda o próximo
+sudo systemctl start storefront-backup.service    # um agora
+journalctl -u storefront-backup.service -n 20     # como foi o último
+```
+
+**Restaurar** um dump (por cima do banco atual). Os dumps são do usuário
+`deploy`, com modo 600, daí o `sudo` na leitura:
+
+```bash
+sudo -u deploy ls /opt/storefront/backups
+sudo -u deploy gunzip -c /opt/storefront/backups/<arquivo>.sql.gz \
+  | sudo -u deploy /opt/storefront/current/bin/storefront-compose exec -T db \
+      sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"'
+```
+
+Um dump do R2 se baixa pelo painel (o bucket › o objeto › *Download*) ou com
+qualquer cliente S3. Teste a restauração antes de precisar dela.
+
+**Uma imagem apagada do bucket** é percebida pela própria API: a cada 6 horas, e
+sempre que ela sobe, cada arquivo é conferido (`Media__AuditIntervalHours` muda o
+intervalo; zero desliga). O que sumiu ganha o selo "sem imagem" no admin e entra
+no alerta, e o log diz qual arquivo foi. Para restaurar, edite a promoção e use
+**Trocar imagem** com o mesmo arquivo: a API reconhece os bytes, grava o objeto
+outra vez com uma chave nova e move para ela todas as promoções que usavam a
+imagem. Na vitrine, a troca aparece em até ~1 minuto, o tempo do cache da borda.
+
+### Atualizações do servidor
+
+As de segurança do Ubuntu são automáticas, com reboot às 06:00 UTC quando o
+kernel pede; os containers voltam sozinhos. O Docker vem de outro repositório e
+**não** se atualiza sozinho: uma vez por mês, `sudo apt update && sudo apt upgrade`.
+O `live-restore` do daemon mantém os containers de pé enquanto ele reinicia.
+
+### Trocar a chave do deploy
+
+Gere outra (seção 2.1), troque a linha da antiga em
+`/home/deploy/.ssh/authorized_keys` mantendo o prefixo
+`restrict,command="/opt/storefront/bin/storefront-deploy"`, e atualize o segredo
+`LIGHTSAIL_SSH_KEY`.
+
+---
+
+## 6. Migrar uma instalação existente
+
+**Banco.** No servidor antigo, faça um dump:
+`docker compose exec db mysqldump -uroot -p --single-transaction <banco> > dump.sql`.
+Depois do primeiro deploy na VPS, restaure com o comando da seção 5. Um dump do
+MySQL 8.0 entra no 8.4 sem conversão.
+
+**Uma instalação que já roda MySQL 8.0 com volume próprio** é atualizada no lugar
+na primeira subida do 8.4, sem volta. O deploy faz o dump antes; numa instalação
+fora deste fluxo, faça você.
 
 **Imagens.** O caminho no banco não muda — o objeto no R2 usa a mesma chave
 (`images/promotions/<arquivo>`). Copie a pasta do volume antigo para o bucket com
@@ -221,25 +417,7 @@ aws s3 sync ./images/promotions s3://storefront-images/images/promotions \
 
 ---
 
-## 5. Backup
-
-O banco agora mora na EC2, então o backup é seu. O mínimo: um `mysqldump` diário
-compactado, enviado ao mesmo R2 (num prefixo `backups/` ou noutro bucket), e um
-snapshot semanal do volume EBS pelo *Data Lifecycle Manager*. Teste a
-restauração antes de precisar dela.
-
-**Uma imagem apagada do bucket** é percebida pela própria API: a cada 6 horas, e
-sempre que ela sobe, cada arquivo é conferido (`Media__AuditIntervalHours` muda o
-intervalo; zero desliga). O que sumiu ganha o selo "sem imagem" no admin e entra
-no alerta, e o log diz qual arquivo foi. Para restaurar, edite a promoção e use
-**Trocar imagem** com o mesmo arquivo: a API reconhece os bytes, grava o objeto
-outra vez com uma chave nova e move para ela todas as promoções que usavam a
-imagem. Com um arquivo diferente, só a promoção editada muda. Na vitrine, a troca aparece em até ~1 minuto, o tempo do cache da borda.
-Se o bucket for restaurado de uma cópia, a checagem seguinte tira os selos sozinha.
-
----
-
-## 6. Simular tudo isso na máquina
+## 7. Simular tudo isso na máquina
 
 ```powershell
 .\scripts\cloud-local-up.ps1

@@ -4,6 +4,55 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### Produção: Lightsail, MySQL 8.4 e deploy contínuo ([ADR 0010](docs/adr/0010-lightsail-e-deploy-continuo.md))
+
+- **A API sai de uma VPS Lightsail** (Ubuntu 24.04, 2 GB, x86), no lugar da EC2
+  da ADR 0009. `deploy/ec2/` virou `deploy/lightsail/`, e o passo a passo em
+  `deploy/README.md` cobre Cloudflare, VPS e GitHub, na ordem em que se faz.
+- **MySQL 8.4 LTS** em produção, nos testes (Testcontainers) e nas stacks locais.
+  O 8.0 chegou ao fim da vida em abril de 2026. Um volume do 8.0 é atualizado no
+  lugar na primeira subida, sem volta.
+- **Deploy a cada push na `main`.** `release.yml`: CI, depois as imagens no GHCR
+  (`sha-<commit>`, `linux/amd64`), depois `deploy.yml`: a API na VPS e, em
+  seguida, a vitrine no Pages (`wrangler pages deploy`). O Trivy roda num job à
+  parte, só com leitura. `docker.yml` saiu: o `release.yml` faz o que ele fazia.
+- **Rollback de um clique:** *Actions › Deploy › Run workflow* com um commit
+  anterior da `main`. As imagens já existem, e a API volta em cerca de um minuto.
+- **Na VPS, cada release** (`deploy/lightsail/bin/release`) faz o dump do banco
+  antes das migrations, sobe tudo com `docker compose up --wait` e, se a API
+  não ficar saudável, volta sozinho para a versão anterior. Depois, o workflow
+  confere `/health/ready` pela Cloudflare, o que pega um Tunnel caído.
+- **A chave SSH do CI só roda o deploy.** No `authorized_keys`, ela fica presa a
+  `storefront-deploy` (`restrict,command=`), que aceita só `deploy <commit>`,
+  só de um commit que a `main` contém, e tira os arquivos do deploy do próprio
+  repositório. O token do GHCR é o do job, enviado pelo stdin, e expira com ele.
+- **Backups:** dump antes de cada deploy e todo dia às 03:30 UTC (timer do
+  systemd), com cópia num bucket do R2 só para eles (`BACKUP_R2_*`, enviada por
+  stdin com o rclone), além dos snapshots automáticos do Lightsail.
+- **`host/bootstrap.sh` prepara uma instância nova** e pode ir como launch script
+  do Lightsail. Ele instala o Docker do repositório oficial (com `live-restore`),
+  cria 2 GB de swap, liga as atualizações de segurança automáticas com reboot às
+  06:00 UTC, deixa o SSH só com chave, cria o usuário `deploy` e agenda o backup.
+  Pode ser rodado de novo sem estragar nada.
+- A API tem teto de 768 MB e o `cloudflared` de 256 MB: num host de 2 GB, quem
+  passa do limite é reiniciado, em vez de o kernel escolher o MySQL para matar.
+- **Toda action é fixada pelo SHA do commit**, com a versão no comentário, e
+  todas foram atualizadas para as versões em Node 24.
+- **Cabeçalhos de segurança no Pages** (`_headers`): HSTS, `nosniff`,
+  `frame-ancestors 'none'` + `X-Frame-Options`, `Referrer-Policy` e
+  `Permissions-Policy`.
+- **CI:** o job `Compose` valida também a stack da VPS (e exige o `IMAGE_TAG`);
+  um job novo, `Deploy scripts`, roda o ShellCheck e confere o bit de execução
+  dos scripts, que o `git archive` da VPS preserva. Um `.gitattributes` mantém
+  esses arquivos com LF mesmo num checkout do Windows.
+- Testado de ponta a ponta numa VPS falsa: um container Ubuntu 24.04 com `sshd`,
+  o `bootstrap.sh` de verdade, um registry e um repositório git locais. Passaram
+  o deploy inicial; o segundo deploy, com o dump; o rollback de uma release
+  quebrada; o backup externo, idêntico byte a byte; a restauração; e seis
+  tentativas de usar a chave para outra coisa.
+- Os testes que criam um banco do zero tinham timeouts de conexão justos demais e
+  falhavam de vez em quando numa máquina carregada. Ganharam folga.
+
 ### Arquitetura: Cloudflare na frente, EC2 só com a API e o banco ([ADR 0009](docs/adr/0009-cloudflare-na-frente-ec2-so-com-api-e-banco.md))
 
 - **Frontend pronto para o Cloudflare Pages.** O endereço da API entra no build
@@ -24,7 +73,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - **Sem SignalR:** cada aba aberta era uma conexão permanente com a origem.
   O bundle principal caiu de 374 kB para 355 kB.
 - Deploy da EC2 em `deploy/ec2/` (API, MySQL com `low-memory.cnf`, `cloudflared`,
-  nenhuma porta publicada) e passo a passo em `deploy/README.md`.
+  nenhuma porta publicada) e passo a passo em `deploy/README.md`. Depois movido
+  para o Lightsail (acima).
 - Imagens do backend construíveis para ARM (Graviton): o bundle de migrations
   deixou de ser fixo em `linux-x64`.
 - `scripts/cloud-local-up.ps1` simula a divisão na máquina: MinIO no lugar do R2

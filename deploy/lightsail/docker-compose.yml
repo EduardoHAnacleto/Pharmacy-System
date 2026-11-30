@@ -1,25 +1,32 @@
-# Production stack for the EC2 host: the API and MySQL, nothing else.
+# Production stack for the Lightsail instance: the API and MySQL, nothing else.
 #
-#   cp .env.example .env    # fill it in
-#   docker compose up -d
+# Not started by hand in normal operation. Every push to main that passes CI
+# deploys through bin/release, which picks the image tag, backs the database up,
+# waits for the API to report healthy and rolls back if it does not. For a look
+# at the running stack, bin/storefront-compose wraps `docker compose` with the
+# right project, directory, .env and tag:
+#
+#   sudo -u deploy /opt/storefront/current/bin/storefront-compose ps
+#   sudo -u deploy /opt/storefront/current/bin/storefront-compose logs -f api
 #
 # The storefront is on Cloudflare Pages and the promotion images in Cloudflare
-# R2; see deploy/README.md for the whole picture and docs/adr/0009 for why.
+# R2; see deploy/README.md for the whole picture, and docs/adr/0009 and 0010 for
+# why.
 #
-# Nothing here publishes a port. The only way in is the Cloudflare Tunnel run by
-# `cloudflared`, which dials OUT to Cloudflare and carries requests for the API's
-# hostname back to the `api` service. The EC2 security group can therefore deny
-# every inbound connection (manage the host with SSM Session Manager, or allow
-# SSH from your own address only). That is also what makes it safe for the API
-# to trust CF-Connecting-IP: no one but the tunnel can reach it to forge one.
+# Nothing here publishes a port. The only way in for HTTP is the Cloudflare
+# Tunnel run by `cloudflared`, which dials OUT to Cloudflare and carries requests
+# for the API's hostname back to the `api` service. The Lightsail firewall keeps
+# SSH alone, for the deploys and for you. That is also what makes it safe for
+# the API to trust CF-Connecting-IP: no one but the tunnel can reach it to forge
+# one.
 #
 # Same `:?` guards as the root docker-compose.yml: a missing value stops compose
 # at load time with the variable's name instead of failing somewhere later.
 name: storefront
 
 # Docker keeps each container's output in a JSON file that, by default, grows
-# until the disk is full - on a small EBS volume, a slow silent failure that
-# ends with MySQL unable to write. Three files of 10 MB per service, rotated.
+# until the disk is full - on a small instance, a slow silent failure that ends
+# with MySQL unable to write. Three files of 10 MB per service, rotated.
 x-logging: &logging
   driver: json-file
   options:
@@ -29,8 +36,9 @@ x-logging: &logging
 services:
   db:
     logging: *logging
-    # mysql:8.0 with low-memory.cnf baked in: mysql/Dockerfile says why it is
-    # not a bind mount. Built on the first `up`; `up -d --build db` after an edit.
+    # mysql:8.4 with low-memory.cnf baked in: mysql/Dockerfile says why it is
+    # not a bind mount. bin/release rebuilds it on every deploy; the cache makes
+    # that a no-op unless mysql/ changed.
     build: ./mysql
     image: storefront-db:local
     restart: unless-stopped
@@ -52,7 +60,9 @@ services:
 
   migrator:
     logging: *logging
-    image: ${IMAGE_PREFIX:-ghcr.io/eduardohanacleto}/storefront-migrator:${IMAGE_TAG:-latest}
+    # The tag is always an immutable sha-<commit>, never `latest`: the deploy
+    # names the commit it is installing, and a rollback names an older one.
+    image: ${IMAGE_PREFIX:-ghcr.io/eduardohanacleto}/storefront-migrator:${IMAGE_TAG:?set by bin/release - use bin/storefront-compose}
     restart: "no"
     depends_on:
       db:
@@ -64,8 +74,13 @@ services:
 
   api:
     logging: *logging
-    image: ${IMAGE_PREFIX:-ghcr.io/eduardohanacleto}/storefront-backend:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/eduardohanacleto}/storefront-backend:${IMAGE_TAG:?set by bin/release - use bin/storefront-compose}
     restart: unless-stopped
+    # A ceiling, so a runaway API is killed and restarted on its own instead of
+    # the kernel choosing what to kill on a full 2 GB host - and its largest
+    # process is MySQL. .NET sizes its heap from this limit. The API idles well
+    # under 200 MB.
+    mem_limit: 768m
     depends_on:
       db:
         condition: service_healthy
@@ -128,6 +143,7 @@ services:
     logging: *logging
     image: cloudflare/cloudflared:2026.11.2
     restart: unless-stopped
+    mem_limit: 256m
     # The tunnel's routes live in the Cloudflare dashboard (Networking >
     # Tunnels > the tunnel > Routes > Add route > Published application): one
     # hostname, api.<domain>, with Service URL http://api:80. The token is the

@@ -1,4 +1,4 @@
-# Brings up the production split - API + MySQL as on EC2, images in an
+# Brings up the production split - API + MySQL as on Lightsail, images in an
 # S3-compatible bucket as in R2, the storefront served the way Cloudflare Pages
 # serves it - on this machine. See deploy/local-cloud/docker-compose.yml.
 #
@@ -133,7 +133,7 @@ Write-Host 'Local cloud simulation is up.' -ForegroundColor Green
 Write-Host ''
 Write-Host "  Storefront (Pages)  http://127.0.0.1:$PagesPort"
 Write-Host "  Admin               http://127.0.0.1:$PagesPort/login"
-Write-Host "  API (EC2)           http://127.0.0.1:$ApiPort/health/ready"
+Write-Host "  API (Lightsail)     http://127.0.0.1:$ApiPort/health/ready"
 Write-Host "  Images (R2)         http://127.0.0.1:$StoragePort/storefront-images/..."
 Write-Host ''
 Write-Host "  Admin credentials are in deploy/local-cloud/.env.cloudsim ($($admin -replace '=.*?(,|$)', '$1'))."

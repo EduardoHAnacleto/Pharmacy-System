@@ -1,4 +1,4 @@
-# MySQL sized for a small instance it shares with the API (t4g.small: 2 GB).
+# MySQL sized for a small instance it shares with the API (Lightsail, 2 GB).
 #
 # The stock defaults assume a dedicated database server. On 2 GB the
 # Performance Schema alone reserves a few hundred MB, and a buffer pool sized

@@ -91,8 +91,9 @@ loja, junto com quem é a loja e como comprar; o endereço antigo `/privacy` lev
 ## Arquitetura
 
 **Produção** — o mais barato possível, com a borda da Cloudflare absorvendo o
-tráfego ([ADR 0009](docs/adr/0009-cloudflare-na-frente-ec2-so-com-api-e-banco.md),
-passo a passo em [`deploy/README.md`](deploy/README.md)):
+tráfego ([ADR 0009](docs/adr/0009-cloudflare-na-frente-ec2-so-com-api-e-banco.md)),
+e a API numa VPS Lightsail com deploy contínuo ([ADR 0010](docs/adr/0010-lightsail-e-deploy-continuo.md)).
+Passo a passo em [`deploy/README.md`](deploy/README.md):
 
 ```
                               Navegador
@@ -103,16 +104,16 @@ passo a passo em [`deploy/README.md`](deploy/README.md)):
    (SPA, estático)     (leituras públicas,      (imagens, imutáveis)
                          ~1 min) │
                                  ▼  Cloudflare Tunnel (nenhuma porta aberta)
-                     ┌─────── EC2 (t4g.small) ───────┐
-                     │  ASP.NET Core 9  →  MySQL 8   │
+                     ┌──── Lightsail (2 GB, x86) ────┐
+                     │  ASP.NET Core 9 → MySQL 8.4   │
                      │  cache em memória (ADR 0006)  │
                      └───────────────────────────────┘
 ```
 
 O SPA chama a API pela origem configurada no build (`VITE_API_BASE_URL`). As
 leituras públicas saem com `Cache-Control: public, s-maxage` e são servidas pela
-borda; a EC2 recebe só o que muda dados, o admin e uma requisição por URL por
-minuto em cada ponto da Cloudflare. As imagens nunca passam pela EC2.
+borda; a VPS recebe só o que muda dados, o admin e uma requisição por URL por
+minuto em cada ponto da Cloudflare. As imagens nunca passam pela VPS.
 
 **Tudo em um** — a mesma API, para testes locais e para quem prefere um servidor
 só: o nginx serve o SPA e faz proxy de `/api/` e `/images/` na mesma origem, e as
@@ -130,10 +131,10 @@ Decisões e seus motivos estão em [`docs/adr/`](docs/adr/).
 |---|---|
 | Frontend | Vue 3, TypeScript, Vite 7, Pinia, vue-router, vue-i18n, Bootstrap 5 |
 | Backend | ASP.NET Core 9, EF Core 9 (Pomelo MySQL), AWS SDK S3 (para o R2), Serilog, OpenTelemetry |
-| Dados | MySQL 8; cache de leitura em memória; imagens no Cloudflare R2 ou em disco |
+| Dados | MySQL 8.4 LTS; cache de leitura em memória; imagens no Cloudflare R2 ou em disco |
 | Auth | JWT + refresh token rotativo em cookie HttpOnly, PBKDF2-HMAC-SHA256 (600 000 iterações) |
 | Testes | xUnit + Testcontainers (MySQL e MinIO reais), Vitest, Playwright |
-| Infra | Cloudflare Pages, R2, Tunnel e cache; EC2 (ARM); Docker Compose; nginx no modo tudo-em-um |
+| Infra | Cloudflare Pages, R2, Tunnel e cache; Lightsail; Docker Compose; GitHub Actions (CI e deploy); nginx no modo tudo-em-um |
 
 ---
 
@@ -239,13 +240,13 @@ docker compose --env-file .env.test \
 > ligados, e publica as portas apenas em `127.0.0.1`. Não use para nada além de
 > olhar o projeto na sua máquina.
 
-### Simular a produção (Cloudflare + EC2) na máquina
+### Simular a produção (Cloudflare + Lightsail) na máquina
 
 ```powershell
 .\scripts\cloud-local-up.ps1
 ```
 
-Sobe a API e o MySQL como na EC2 (mesma configuração de memória), um MinIO no
+Sobe a API e o MySQL como na VPS (mesma configuração de memória), um MinIO no
 papel do R2, e serve a vitrine com o emulador oficial do Cloudflare Pages
 (`wrangler pages dev`) — em **origens diferentes**, como em produção. É o que
 exercita CORS, o cookie de login entre origens, o beacon de analytics e as
@@ -306,9 +307,9 @@ Pharmacy-System
 ├── tests/                   Storefront.Api.Tests (fora de backend/: o SDK web engloba **/*.cs)
 ├── database/upgrades/       baseline para bases criadas antes das migrations
 ├── deploy/
-│   ├── ec2/                 produção: API + MySQL + cloudflared (nenhuma porta aberta)
+│   ├── lightsail/           produção: compose (API + MySQL + cloudflared), deploy, backup, bootstrap da VPS
 │   ├── local-cloud/         a mesma divisão, simulada na máquina
-│   └── README.md            passo a passo Cloudflare + EC2
+│   └── README.md            passo a passo Cloudflare + Lightsail + GitHub
 ├── docs/                    plano, runbook, ADRs, modelo de dados
 ├── scripts/                 test-up, cloud-local-up, env-doctor, backup
 └── docker-compose.yml       tudo em um: db, migrator, backend, frontend (nginx)
@@ -318,17 +319,22 @@ Pharmacy-System
 
 ## CI/CD
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) em todo push e PR:
+[`ci.yml`](.github/workflows/ci.yml) em todo pull request, e antes de todo deploy:
 
 - **Backend** — build Release com `TreatWarningsAsErrors`, `dotnet format --verify-no-changes`,
   `dotnet ef migrations has-pending-model-changes` (falha se o modelo divergir das
   migrations) e `dotnet test`
 - **Frontend** — `type-check`, `eslint`, `prettier --check`, `vitest`, `build`
 - **E2E** — Playwright em chromium
-- **Compose** — valida as duas stacks contra `.env.example`
+- **Compose** — valida todas as stacks, a de produção inclusive, contra os `.env.example`
+- **Deploy scripts** — ShellCheck e o bit de execução dos scripts que rodam na VPS
 
-[`docker.yml`](.github/workflows/docker.yml) publica `storefront-backend`,
-`storefront-migrator` e `storefront-frontend` no GHCR e roda Trivy.
+A cada push na `main`, [`release.yml`](.github/workflows/release.yml) roda o CI,
+publica `storefront-backend` e `storefront-migrator` no GHCR (`sha-<commit>`),
+passa o Trivy e chama [`deploy.yml`](.github/workflows/deploy.yml): a API vai para a
+VPS por SSH, com dump do banco antes e rollback automático se ela não subir, e
+depois a vitrine vai para o Pages. Para voltar a uma versão, rode o **Deploy** à
+mão com o commit dela. Configuração em [`deploy/README.md`](deploy/README.md).
 
 ---
 

@@ -18,7 +18,9 @@
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$REPO_ROOT"
+# No `set -e` here (a failed check must not end the report), so a failed cd
+# has to stop the script itself - every path below is relative to the root.
+cd "$REPO_ROOT" || exit 1
 
 ENV_FILE="${1:-$REPO_ROOT/.env}"
 IS_DEFAULT_PATH=0

@@ -25,7 +25,9 @@ services:
   # DATABASE
   # ==========================
   db:
-    image: mysql:8.0
+    # 8.4, the LTS line, as in production (deploy/lightsail/mysql/Dockerfile says
+    # why). An existing 8.0 volume is upgraded in place on the first start.
+    image: mysql:8.4
     container_name: storefront_db
     restart: unless-stopped
     environment:
