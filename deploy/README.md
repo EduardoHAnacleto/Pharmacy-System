@@ -200,6 +200,8 @@ Gere cada segredo com `openssl rand -base64 48 | tr -d '/+=' | cut -c1-40`.
 | `CLOUDFLARE_TUNNEL_TOKEN` | da seção 1.3 |
 | `ADMIN_SEED_PASSWORD` | a senha do primeiro admin; apague a linha depois do primeiro login |
 | `STORE_NAME` e os outros `STORE_*` | a primeira configuração da loja, mudável depois pelo admin |
+| `STORE_ADDRESS`, `STORE_CITY`, `STORE_PHONE`, `STORE_EMAIL` | como chegar e falar com a loja: página de contato, rodapé e "Sobre" |
+| `STORE_MAP_QUERY` | o que o mapa procura; vazio usa endereço + cidade, e coordenadas (`-25.4372,-54.4167`) dão o ponto exato |
 | `BACKUP_R2_BUCKET`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` | da seção 1.2 |
 
 O arquivo é do usuário `deploy`, com modo 600. Ele nunca vai para o git nem para
