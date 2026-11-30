@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Localization;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -15,8 +16,8 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
-using Storefront.Api.Data;
 using Storefront.Api;
+using Storefront.Api.Data;
 using Storefront.Api.Infrastructure;
 using Storefront.Api.Localization;
 using Storefront.Api.Options;
@@ -489,6 +490,25 @@ app.UseRequestLanguage(languages);
 
 app.UseRouting();
 app.UseCors("FrontendPolicy");
+
+// Promotion images kept on disk (Storage:Provider=Local), served from the very
+// directory LocalPromotionImageStorage writes to, created now if missing.
+// Not left to the default web root: that one is fixed when the host starts,
+// and with no wwwroot yet - a fresh clone, a CI checkout - it is a provider
+// that serves nothing, so every image uploaded afterwards answered 404 until
+// a restart. The container image creates the folder at build time, which is
+// why this only ever showed outside Docker. On R2 the bucket serves them.
+if (!storageOptions.UsesS3)
+{
+    var uploads = LocalPromotionImageStorage.UploadsRootFor(app.Environment);
+    Directory.CreateDirectory(uploads);
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(uploads),
+        RequestPath = PromotionImagePaths.PublicPrefix,
+    });
+}
+
 app.UseStaticFiles();
 
 if (app.Environment.IsDevelopment())

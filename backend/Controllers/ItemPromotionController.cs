@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
 using Storefront.Api.DTOs;
 using Storefront.Api.DTOs.ItemPromotion;
 using Storefront.Api.Infrastructure;
-using Microsoft.Extensions.Localization;
-using Microsoft.Extensions.Options;
 using Storefront.Api.Mapping;
 using Storefront.Api.Models;
 using Storefront.Api.Options;

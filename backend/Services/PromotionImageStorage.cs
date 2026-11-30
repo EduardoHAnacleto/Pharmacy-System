@@ -80,13 +80,21 @@ namespace Storefront.Api.Services
             _logger = logger;
         }
 
-        /// <summary>Web root, falling back to ./wwwroot when the host resolved none.</summary>
-        private string WebRoot =>
-            _environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
+        /// <summary>
+        /// Absolute, normalised directory that promotion images are confined to:
+        /// the web root's images/promotions, or ./wwwroot's when the host resolved
+        /// no web root - which it does not when wwwroot is missing at startup.
+        /// </summary>
+        /// <remarks>
+        /// Static, so Program.cs serves the very directory this class writes to.
+        /// </remarks>
+        public static string UploadsRootFor(IWebHostEnvironment environment) =>
+            Path.GetFullPath(Path.Combine(
+                environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"),
+                "images",
+                "promotions"));
 
-        /// <summary>Absolute, normalised directory that promotion images are confined to.</summary>
-        private string UploadsRoot =>
-            Path.GetFullPath(Path.Combine(WebRoot, "images", "promotions"));
+        private string UploadsRoot => UploadsRootFor(_environment);
 
         public async Task<string> WriteAsync(
             byte[] content, string extension, CancellationToken ct = default)
