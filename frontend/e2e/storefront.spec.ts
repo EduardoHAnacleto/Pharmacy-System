@@ -1173,7 +1173,9 @@ test.describe('layout', () => {
     await expect.poll(drawn).toBeGreaterThan(0)
   })
 
-  test("the shop's logo has a row of its own, 90% of the screen up to 800px", async ({ page }) => {
+  test("the shop's logo sits between the bar and the offers' title, 90% of the screen up to 800px", async ({
+    page,
+  }) => {
     // Every other layout test runs with no logo, so nothing else here would
     // notice the bar squeezed beside it - which is what happened from 992px
     // while the logo was a row inside the bar.
@@ -1196,11 +1198,18 @@ test.describe('layout', () => {
     )
     expect(box.width).toBeCloseTo(logoWidthFor(screen, room, ratio), 0)
 
-    // The bar under it, not beside it.
+    // Under the bar, not beside it, and above "Promoções da semana".
     for (const part of ['.navbar-brand', '.nav-account']) {
-      const below = (await page.locator(part).boundingBox())!
-      expect(below.y, `${part} under the logo`).toBeGreaterThanOrEqual(box.y + box.height - 1)
+      const above = (await page.locator(part).boundingBox())!
+      expect(above.y + above.height, `${part} above the logo`).toBeLessThanOrEqual(box.y + 1)
     }
+    const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!
+    expect(title.y, 'the offers title under the logo').toBeGreaterThanOrEqual(
+      box.y + box.height - 1,
+    )
+
+    // One image of the brand: the hero's own picture gives way to the logo.
+    await expect(page.locator('.hero-image')).toHaveCount(0)
 
     // The logo costs height, and half of the first offer on the first screen
     // is still the line (see the first-screen test above) - on a phone, where

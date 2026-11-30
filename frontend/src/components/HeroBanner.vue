@@ -3,7 +3,7 @@
     <div class="container px-4 px-lg-5">
       <div class="hero-layout">
         <!-- THE BRAND: the shop's name in full, from 768px (THE FIRST SCREEN),
-             unless the shop's logo above the bar already shows it. -->
+             unless the shop's logo, right above this band, already shows it. -->
         <p class="hero-brand">{{ brand }}</p>
 
         <h1 class="hero-title">{{ t('home.heroTitle') }}</h1>
@@ -19,8 +19,13 @@
           placeholder meanwhile would flash it before the shop's real picture on
           every cold load. `loaded` turns true on a failed load as well, and the
           placeholder is the right picture then.
+
+          Not there at all when the shop has a logo: the logo's band sits right
+          above this one (NavBar.vue), large, and a small picture of the brand
+          under a large one only repeated it.
         -->
         <img
+          v-if="!hasLogo"
           class="hero-image"
           :class="{ 'is-waiting': !settings.loaded }"
           :src="picture"
@@ -84,8 +89,8 @@ const brand = computed(() => settings.settings.storeName.trim())
 
 const subtitle = computed(() => settings.settings.tagline?.trim() || t('home.heroSubtitle'))
 
-// The logo's band above the bar (NavBar.vue) names the shop, large; this band
-// then gives up its own line for the name, and the room goes to the logo.
+// The logo's band right above this one (NavBar.vue) shows the brand, large;
+// this band then gives up its own picture and its line for the name.
 const hasLogo = computed(() => Boolean(settings.settings.logoUrl?.trim()))
 
 // The address that failed, rather than a flag: a new address gets its own
@@ -243,13 +248,26 @@ const promises = computed<string[]>(() => {
 }
 
 /*
- * On a phone, the shop's logo takes a row of its own above the bar
- * (NavBar.vue), large, and the first offer still has to be half on screen -
- * see THE FIRST SCREEN. As pills the promises took two rows there, 52px; as
- * one line of text, dot-separated, the usual three take one. Still a list, so
- * a screen reader hears each promise; still wrapping when it does not fit,
- * rather than a row that scrolls sideways and hides the ones past the edge
- * from anyone on a keyboard. The pills come back from 768px.
+ * With the shop's logo right above this band (NavBar.vue): no picture here,
+ * so the words have the whole width, one column at every size.
+ */
+.hero.has-logo .hero-layout {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+  grid-template-areas:
+    'title'
+    'sub'
+    'promises';
+}
+
+/*
+ * On a phone, the shop's logo takes a band of its own between the bar and
+ * this one (NavBar.vue), large, and the first offer still has to be half on
+ * screen - see THE FIRST SCREEN. As pills the promises took two rows there,
+ * 52px; as one line of text, dot-separated, the usual three take one. Still a
+ * list, so a screen reader hears each promise; still wrapping when it does
+ * not fit, rather than a row that scrolls sideways and hides the ones past
+ * the edge from anyone on a keyboard. The pills come back from 768px.
  */
 @media (max-width: 767.98px) {
   .hero {
@@ -261,8 +279,7 @@ const promises = computed<string[]>(() => {
    * template with no space between them, and as inline text there was nowhere
    * to break at all - a long delivery city pushed the page past the screen's
    * edge. One promise longer than the line wraps inside itself instead.
-   */
-  /*
+   *
    * 0.76rem: "Retirada no local · Entrega em casa · Pedido mínimo R$ 30,00",
    * the usual three, then fit the 342px a 390px phone leaves them; at 0.8rem
    * they came to 355 and took a second line.
@@ -317,11 +334,9 @@ const promises = computed<string[]>(() => {
   }
 
   /*
-   * With the shop's logo above the bar: no line for the name, which the logo
-   * shows, and a picture as tall as the three lines left - at 11rem it was
-   * the picture, not the text, that set this band's height, and taking the
-   * name out alone would have saved nothing. A tighter band too: every row
-   * here is height the logo cannot have on a laptop's screen (NavBar.vue).
+   * With the shop's logo right above: no line for the name either, which the
+   * logo shows, and a tighter band - every row here is height the logo cannot
+   * have on a laptop's screen (NavBar.vue).
    */
   .hero.has-logo {
     padding: 0.85rem 0 0.95rem;
@@ -329,10 +344,6 @@ const promises = computed<string[]>(() => {
 
   .hero.has-logo .hero-brand {
     display: none;
-  }
-
-  .hero.has-logo .hero-image {
-    width: 8rem;
   }
 }
 </style>

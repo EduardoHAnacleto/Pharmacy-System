@@ -4,26 +4,6 @@
     night mode, where bg-light stays light.
   -->
   <header class="site-header bg-body-tertiary">
-    <!--
-      THE LOGO, in a band of its own above the bar, as large as the shop's
-      artwork reads best: 90% of the screen, up to 800px. In the bar beside the
-      name it was held to 32px high, too small to read.
-
-      Outside the <nav>, not a row wrapped inside it: letting the bar wrap for
-      the logo let it wrap for everything, and a long shop name then pushed the
-      Login button onto a line of its own instead of giving way to it.
-
-      A link home for whoever clicks it, but out of the tab order and hidden
-      from screen readers: the shop's name, as text, is the link right below,
-      and two links in a row to the same page, both named after the shop, tell
-      nobody anything.
-    -->
-    <div v-if="settings.settings.logoUrl" class="container navbar-banner px-3 px-lg-5">
-      <RouterLink to="/" tabindex="-1" aria-hidden="true">
-        <img :src="settings.settings.logoUrl" alt="" class="navbar-logo" />
-      </RouterLink>
-    </div>
-
     <nav class="navbar navbar-expand-lg bg-body-tertiary">
       <div class="container px-3 px-lg-5">
         <RouterLink to="/" class="navbar-brand d-flex align-items-center gap-2 me-2">
@@ -107,6 +87,28 @@
         </div>
       </div>
     </nav>
+
+    <!--
+      THE LOGO, in a band of its own under the bar - on the home page, right
+      above "Promoções da semana" - as large as the shop's artwork reads best:
+      90% of the screen, up to 800px. In the bar beside the name it was held to
+      32px high, too small to read. The hero's own picture gives way to it
+      (HeroBanner.vue): one image of the brand, not a large one and a small one.
+
+      Outside the <nav>, not a row wrapped inside it: letting the bar wrap for
+      the logo let it wrap for everything, and a long shop name then pushed the
+      Login button onto a line of its own instead of giving way to it.
+
+      A link home for whoever clicks it, but out of the tab order and hidden
+      from screen readers: the shop's name, as text, is the link in the bar
+      just above, and two links to the same page, both named after the shop,
+      tell nobody anything.
+    -->
+    <div v-if="settings.settings.logoUrl" class="container navbar-banner px-3 px-lg-5">
+      <RouterLink to="/" tabindex="-1" aria-hidden="true">
+        <img :src="settings.settings.logoUrl" alt="" class="navbar-logo" />
+      </RouterLink>
+    </div>
   </header>
 </template>
 
@@ -148,24 +150,25 @@ const account = computed(() =>
 </script>
 
 <style scoped>
-/* The band, centred; the bar's own padding below it is the gap between them. */
+/*
+ * The band, centred; the bar's own bottom padding is the gap above it. Kept
+ * thin: on a laptop the first offer is held to half on screen by a few pixels
+ * (the max-height below), and every one spent here comes out of the logo.
+ */
 .navbar-banner {
   display: flex;
   justify-content: center;
-  padding-top: 0.75rem;
+  padding: 0 0 0.6rem;
 }
 
 /*
  * On a phone every pixel above the first offer counts (HeroBanner.vue): a
- * thinner band, and half of the bar's top padding under it.
+ * thinner band, which also takes back half of the bar's bottom padding.
  */
 @media (max-width: 767.98px) {
   .navbar-banner {
-    padding-top: 0.3rem;
-  }
-
-  .navbar-banner + .navbar {
-    padding-top: 0.25rem;
+    margin-top: -0.25rem;
+    padding: 0 0 0.4rem;
   }
 }
 
@@ -185,8 +188,8 @@ const account = computed(() =>
 
 /*
  * From 768px the width is no longer what runs out: the height is. On a laptop
- * - 1280x720, 1366x768 - an 800x249 logo above the bar, the top band, the
- * filters and the count put the first offer almost entirely below the fold.
+ * - 1280x720, 1366x768 - the bar, an 800x249 logo, the top band, the filters
+ * and the count put the first offer almost entirely below the fold.
  * So the logo may be as tall as the screen leaves once those, and half of the
  * first offer, have their room - about 36rem of it - and up to 800px wide,
  * which a 1920x1080 screen reaches. Never under 6rem: on a screen too short

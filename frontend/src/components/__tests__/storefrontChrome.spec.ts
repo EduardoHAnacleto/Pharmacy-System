@@ -436,6 +436,17 @@ describe('HeroBanner', () => {
     expect(picture.classes()).not.toContain('is-waiting')
   })
 
+  it('gives its picture up to the logo right above, when the shop has one', () => {
+    // One image of the brand: a small one under the large logo only repeated it.
+    const hero = heroWith({ logoUrl: '/logoFarma.jpg', heroImageUrl: '/topo.jpg' })
+
+    expect(hero.find('img.hero-image').exists()).toBe(false)
+    expect(hero.classes()).toContain('has-logo')
+
+    // A blank logo setting is no logo: the picture stays.
+    expect(heroWith({ logoUrl: '   ' }).find('img.hero-image').exists()).toBe(true)
+  })
+
   it('falls back to the placeholder when the picture fails, and gives a new address its chance', async () => {
     const hero = heroWith({ heroImageUrl: '/apagada.jpg' })
     const picture = hero.find('img.hero-image')
