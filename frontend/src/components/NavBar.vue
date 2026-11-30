@@ -3,95 +3,111 @@
     bg-body-tertiary, not bg-light: the same #f8f9fa by day, but it follows
     night mode, where bg-light stays light.
   -->
-  <nav class="navbar navbar-expand-lg bg-body-tertiary">
-    <div class="container px-3 px-lg-5">
-      <RouterLink to="/" class="navbar-brand d-flex align-items-center gap-2 me-2">
-        <img
-          v-if="settings.settings.logoUrl"
-          :src="settings.settings.logoUrl"
-          :alt="settings.settings.storeName"
-          class="navbar-logo"
-        />
-        <!-- Cut with an ellipsis when the row is short: on a phone the name
-             shares it with the theme and account buttons and the menu toggler. -->
-        <span class="navbar-brand-name">{{ settings.settings.storeName }}</span>
-      </RouterLink>
+  <header class="site-header bg-body-tertiary">
+    <!--
+      THE LOGO, in a band of its own above the bar, as large as the shop's
+      artwork reads best: 90% of the screen, up to 800px. In the bar beside the
+      name it was held to 32px high, too small to read.
 
-      <!--
+      Outside the <nav>, not a row wrapped inside it: letting the bar wrap for
+      the logo let it wrap for everything, and a long shop name then pushed the
+      Login button onto a line of its own instead of giving way to it.
+
+      A link home for whoever clicks it, but out of the tab order and hidden
+      from screen readers: the shop's name, as text, is the link right below,
+      and two links in a row to the same page, both named after the shop, tell
+      nobody anything.
+    -->
+    <div v-if="settings.settings.logoUrl" class="container navbar-banner px-3 px-lg-5">
+      <RouterLink to="/" tabindex="-1" aria-hidden="true">
+        <img :src="settings.settings.logoUrl" alt="" class="navbar-logo" />
+      </RouterLink>
+    </div>
+
+    <nav class="navbar navbar-expand-lg bg-body-tertiary">
+      <div class="container px-3 px-lg-5">
+        <RouterLink to="/" class="navbar-brand d-flex align-items-center gap-2 me-2">
+          <!-- Cut with an ellipsis when the row is short: on a phone the name
+             shares it with the theme and account buttons and the menu toggler. -->
+          <span class="navbar-brand-name">{{ settings.settings.storeName }}</span>
+        </RouterLink>
+
+        <!--
         Always at the bar's right edge. Outside the collapsing menu, so a phone
         shows it without opening anything; after the links on a desktop
         (order-lg-last). The shopkeeper's way in used to live only in the footer;
         it is here by the shop's choice, and the footer keeps its link too.
       -->
-      <div class="navbar-end d-flex align-items-center gap-2 ms-auto order-lg-last">
-        <!--
+        <div class="navbar-end d-flex align-items-center gap-2 ms-auto order-lg-last">
+          <!--
           Day or night, for the whole site. One name and aria-pressed, so a
           screen reader hears "Modo noturno, pressionado" rather than a label
           that changes under it; the icon shows where a tap goes - a moon by
           day, a sun by night - and the tooltip says it in words.
         -->
-        <button
-          type="button"
-          class="btn btn-outline-secondary nav-theme"
-          :aria-pressed="theme.isDark"
-          :aria-label="t('nav.nightMode')"
-          :title="theme.isDark ? t('nav.toDay') : t('nav.toNight')"
-          @click="theme.toggle()"
-        >
-          <i class="bi" :class="theme.isDark ? 'bi-sun' : 'bi-moon-stars'" aria-hidden="true"></i>
-        </button>
+          <button
+            type="button"
+            class="btn btn-outline-secondary nav-theme"
+            :aria-pressed="theme.isDark"
+            :aria-label="t('nav.nightMode')"
+            :title="theme.isDark ? t('nav.toDay') : t('nav.toNight')"
+            @click="theme.toggle()"
+          >
+            <i class="bi" :class="theme.isDark ? 'bi-sun' : 'bi-moon-stars'" aria-hidden="true"></i>
+          </button>
 
-        <RouterLink :to="account.to" class="btn btn-outline-primary nav-account">
-          <i class="bi bi-person-circle" aria-hidden="true"></i>
-          <span>{{ account.label }}</span>
-        </RouterLink>
+          <RouterLink :to="account.to" class="btn btn-outline-primary nav-account">
+            <i class="bi bi-person-circle" aria-hidden="true"></i>
+            <span>{{ account.label }}</span>
+          </RouterLink>
 
-        <!--
+          <!--
           Opened and closed by Vue, not by Bootstrap's data-bs-toggle: Bootstrap
           closes the menu only when its own button is tapped, and in a single-page
           app the page changes underneath without a reload. On a phone the menu
           stayed open over every page after the first tap.
         -->
-        <button
-          class="navbar-toggler"
-          type="button"
-          aria-controls="navbarSupportedContent"
-          :aria-expanded="open"
-          :aria-label="t('nav.menu')"
-          @click="open = !open"
-        >
-          <span class="navbar-toggler-icon"></span>
-        </button>
-      </div>
+          <button
+            class="navbar-toggler"
+            type="button"
+            aria-controls="navbarSupportedContent"
+            :aria-expanded="open"
+            :aria-label="t('nav.menu')"
+            @click="open = !open"
+          >
+            <span class="navbar-toggler-icon"></span>
+          </button>
+        </div>
 
-      <div id="navbarSupportedContent" class="collapse navbar-collapse" :class="{ show: open }">
-        <!-- Also on a tap of the current page's own link, which changes no route. -->
-        <ul class="navbar-nav nav-boxes me-auto ms-lg-4" @click="open = false">
-          <li class="nav-item">
-            <RouterLink to="/" class="nav-link" active-class="active">
-              <i class="bi bi-house" aria-hidden="true"></i>
-              {{ t('nav.home') }}
-            </RouterLink>
-          </li>
-          <li class="nav-item">
-            <RouterLink to="/cart" class="nav-link cart-link" active-class="active">
-              <i class="bi bi-cart3" aria-hidden="true"></i>
-              {{ t('nav.cart') }}
-              <span v-if="itemsCount > 0" class="cart-count" :aria-label="countLabel">
-                {{ itemsCount }}
-              </span>
-            </RouterLink>
-          </li>
-          <li class="nav-item">
-            <RouterLink to="/contact" class="nav-link" active-class="active">
-              <i class="bi bi-telephone" aria-hidden="true"></i>
-              {{ t('nav.contact') }}
-            </RouterLink>
-          </li>
-        </ul>
+        <div id="navbarSupportedContent" class="collapse navbar-collapse" :class="{ show: open }">
+          <!-- Also on a tap of the current page's own link, which changes no route. -->
+          <ul class="navbar-nav nav-boxes me-auto ms-lg-4" @click="open = false">
+            <li class="nav-item">
+              <RouterLink to="/" class="nav-link" active-class="active">
+                <i class="bi bi-house" aria-hidden="true"></i>
+                {{ t('nav.home') }}
+              </RouterLink>
+            </li>
+            <li class="nav-item">
+              <RouterLink to="/cart" class="nav-link cart-link" active-class="active">
+                <i class="bi bi-cart3" aria-hidden="true"></i>
+                {{ t('nav.cart') }}
+                <span v-if="itemsCount > 0" class="cart-count" :aria-label="countLabel">
+                  {{ itemsCount }}
+                </span>
+              </RouterLink>
+            </li>
+            <li class="nav-item">
+              <RouterLink to="/contact" class="nav-link" active-class="active">
+                <i class="bi bi-telephone" aria-hidden="true"></i>
+                {{ t('nav.contact') }}
+              </RouterLink>
+            </li>
+          </ul>
+        </div>
       </div>
-    </div>
-  </nav>
+    </nav>
+  </header>
 </template>
 
 <script setup lang="ts">
@@ -132,9 +148,59 @@ const account = computed(() =>
 </script>
 
 <style scoped>
+/* The band, centred; the bar's own padding below it is the gap between them. */
+.navbar-banner {
+  display: flex;
+  justify-content: center;
+  padding-top: 0.75rem;
+}
+
+/*
+ * On a phone every pixel above the first offer counts (HeroBanner.vue): a
+ * thinner band, and half of the bar's top padding under it.
+ */
+@media (max-width: 767.98px) {
+  .navbar-banner {
+    padding-top: 0.3rem;
+  }
+
+  .navbar-banner + .navbar {
+    padding-top: 0.25rem;
+  }
+}
+
+/*
+ * 90% of the screen, at most 800px - the bundled artwork's own width, past
+ * which it would only blur - and never past the container's padding, whatever
+ * the screen (max-width). contain: the whole logo, in its own proportions,
+ * whatever shape a shop's is.
+ */
 .navbar-logo {
-  height: 32px;
-  width: auto;
+  display: block;
+  width: min(90vw, 800px);
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+/*
+ * From 768px the width is no longer what runs out: the height is. On a laptop
+ * - 1280x720, 1366x768 - an 800x249 logo above the bar, the top band, the
+ * filters and the count put the first offer almost entirely below the fold.
+ * So the logo may be as tall as the screen leaves once those, and half of the
+ * first offer, have their room - about 36rem of it - and up to 800px wide,
+ * which a 1920x1080 screen reaches. Never under 6rem: on a screen too short
+ * for both, the logo stays legible and the offer is the one that waits.
+ *
+ * width: auto, so max-width and max-height scale it down together, in its
+ * own proportions, instead of squashing it into a fixed box.
+ */
+@media (min-width: 768px) {
+  .navbar-logo {
+    width: auto;
+    max-width: min(800px, 100%);
+    max-height: max(6rem, calc(100vh - 36rem));
+  }
 }
 
 /*

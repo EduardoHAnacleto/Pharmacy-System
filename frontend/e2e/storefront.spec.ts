@@ -206,6 +206,18 @@ async function stubAdmin(page: Page) {
 }
 
 /**
+ * The width NavBar.vue gives the shop's logo on a screen this size: 90% of a
+ * phone's width; from 768px up to 800px, and only as tall as the screen
+ * leaves past 36rem (576px), never under 6rem (96px). Never wider than the
+ * container's own room either way.
+ */
+function logoWidthFor(screen: { width: number; height: number }, room: number, ratio: number) {
+  if (screen.width < 768) return Math.min(screen.width * 0.9, room)
+
+  return Math.min(800, room, Math.max(96, screen.height - 576) * ratio)
+}
+
+/**
  * Fails when the page scrolls sideways: the commonest way a layout breaks on a
  * phone, and invisible on the desktop it was built on. The message names the
  * first elements reaching past the edge, which is where to look.
@@ -1159,6 +1171,49 @@ test.describe('layout', () => {
     await page.reload()
     await expect(picture).toHaveAttribute('src', /^data:image\/svg\+xml/)
     await expect.poll(drawn).toBeGreaterThan(0)
+  })
+
+  test("the shop's logo has a row of its own, 90% of the screen up to 800px", async ({ page }) => {
+    // Every other layout test runs with no logo, so nothing else here would
+    // notice the bar squeezed beside it - which is what happened from 992px
+    // while the logo was a row inside the bar.
+    await stubApi(page, { logoUrl: '/logoFarma.jpg' })
+    await page.goto('/')
+
+    const logo = page.locator('img.navbar-logo')
+    await expect
+      .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0)
+
+    const box = (await logo.boundingBox())!
+    const screen = page.viewportSize()!
+    const room = await page.locator('.navbar-banner').evaluate((el) => {
+      const style = getComputedStyle(el)
+      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    })
+    const ratio = await logo.evaluate(
+      (img: HTMLImageElement) => img.naturalWidth / img.naturalHeight,
+    )
+    expect(box.width).toBeCloseTo(logoWidthFor(screen, room, ratio), 0)
+
+    // The bar under it, not beside it.
+    for (const part of ['.navbar-brand', '.nav-account']) {
+      const below = (await page.locator(part).boundingBox())!
+      expect(below.y, `${part} under the logo`).toBeGreaterThanOrEqual(box.y + box.height - 1)
+    }
+
+    // The logo costs height, and half of the first offer on the first screen
+    // is still the line (see the first-screen test above) - on a phone, where
+    // that is tight, as anywhere else.
+    await expect(page.getByText('Protetor Solar FPS 50')).toBeVisible()
+    const card = (await page.locator('.card').first().boundingBox())!
+    const shown = (screen.height - card.y) / card.height
+    expect(
+      shown,
+      `${Math.round(shown * 100)}% of the first offer on screen`,
+    ).toBeGreaterThanOrEqual(0.5)
+
+    await expectToFitTheScreen(page)
   })
 
   // What each page shows once its data is in: measured before that, a page

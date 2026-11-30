@@ -1,8 +1,9 @@
 <template>
-  <header class="hero">
+  <header class="hero" :class="{ 'has-logo': hasLogo }">
     <div class="container px-4 px-lg-5">
       <div class="hero-layout">
-        <!-- THE BRAND: the shop's name in full, from 768px (THE FIRST SCREEN). -->
+        <!-- THE BRAND: the shop's name in full, from 768px (THE FIRST SCREEN),
+             unless the shop's logo above the bar already shows it. -->
         <p class="hero-brand">{{ brand }}</p>
 
         <h1 class="hero-title">{{ t('home.heroTitle') }}</h1>
@@ -82,6 +83,10 @@ const settings = useSettingsStore()
 const brand = computed(() => settings.settings.storeName.trim())
 
 const subtitle = computed(() => settings.settings.tagline?.trim() || t('home.heroSubtitle'))
+
+// The logo's band above the bar (NavBar.vue) names the shop, large; this band
+// then gives up its own line for the name, and the room goes to the logo.
+const hasLogo = computed(() => Boolean(settings.settings.logoUrl?.trim()))
 
 // The address that failed, rather than a flag: a new address gets its own
 // chance without anything having to reset this.
@@ -238,6 +243,56 @@ const promises = computed<string[]>(() => {
 }
 
 /*
+ * On a phone, the shop's logo takes a row of its own above the bar
+ * (NavBar.vue), large, and the first offer still has to be half on screen -
+ * see THE FIRST SCREEN. As pills the promises took two rows there, 52px; as
+ * one line of text, dot-separated, the usual three take one. Still a list, so
+ * a screen reader hears each promise; still wrapping when it does not fit,
+ * rather than a row that scrolls sideways and hides the ones past the edge
+ * from anyone on a keyboard. The pills come back from 768px.
+ */
+@media (max-width: 767.98px) {
+  .hero {
+    padding: 0.6rem 0 0.65rem;
+  }
+
+  /*
+   * Still flex, so a line breaks between promises: the items come out of the
+   * template with no space between them, and as inline text there was nowhere
+   * to break at all - a long delivery city pushed the page past the screen's
+   * edge. One promise longer than the line wraps inside itself instead.
+   */
+  /*
+   * 0.76rem: "Retirada no local · Entrega em casa · Pedido mínimo R$ 30,00",
+   * the usual three, then fit the 342px a 390px phone leaves them; at 0.8rem
+   * they came to 355 and took a second line.
+   */
+  .hero-promises {
+    gap: 0;
+    margin-top: 0.4rem;
+    font-size: 0.76rem;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.88);
+  }
+
+  .hero-promises li {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  /* Silent where the alt-text syntax is understood; a plain dot elsewhere. */
+  .hero-promises li + li::before {
+    content: '·';
+    content: '·' / '';
+    margin: 0 0.3rem;
+  }
+}
+
+/*
  * From 768px the name has its line, in full however long, and the picture sits
  * beside all of the text, about as tall as it is. 1fr on the last row: what the
  * picture has to spare goes under the promises, not between the lines.
@@ -259,6 +314,25 @@ const promises = computed<string[]>(() => {
 
   .hero-image {
     width: 11rem;
+  }
+
+  /*
+   * With the shop's logo above the bar: no line for the name, which the logo
+   * shows, and a picture as tall as the three lines left - at 11rem it was
+   * the picture, not the text, that set this band's height, and taking the
+   * name out alone would have saved nothing. A tighter band too: every row
+   * here is height the logo cannot have on a laptop's screen (NavBar.vue).
+   */
+  .hero.has-logo {
+    padding: 0.85rem 0 0.95rem;
+  }
+
+  .hero.has-logo .hero-brand {
+    display: none;
+  }
+
+  .hero.has-logo .hero-image {
+    width: 8rem;
   }
 }
 </style>
