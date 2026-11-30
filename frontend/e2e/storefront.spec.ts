@@ -206,10 +206,10 @@ async function stubAdmin(page: Page) {
 }
 
 /**
- * The width NavBar.vue gives the shop's logo on a screen this size: 90% of a
- * phone's width; from 768px up to 800px, and only as tall as the screen
+ * The width HeroBanner.vue gives the shop's logo on a screen this size: 90% of
+ * a phone's width; from 768px up to 800px, and only as tall as the screen
  * leaves past 36rem (576px), never under 6rem (96px). Never wider than the
- * container's own room either way.
+ * band's own room either way.
  */
 function logoWidthFor(screen: { width: number; height: number }, room: number, ratio: number) {
   if (screen.width < 768) return Math.min(screen.width * 0.9, room)
@@ -1173,42 +1173,39 @@ test.describe('layout', () => {
     await expect.poll(drawn).toBeGreaterThan(0)
   })
 
-  test("the shop's logo sits between the bar and the offers' title, 90% of the screen up to 800px", async ({
+  test("the shop's logo heads the offers' band, 90% of the screen up to 800px", async ({
     page,
   }) => {
     // Every other layout test runs with no logo, so nothing else here would
-    // notice the bar squeezed beside it - which is what happened from 992px
-    // while the logo was a row inside the bar.
+    // notice it pushing the first offer below the fold, or the page wider
+    // than the screen.
     await stubApi(page, { logoUrl: '/logoFarma.jpg' })
     await page.goto('/')
 
-    const logo = page.locator('img.navbar-logo')
+    const logo = page.locator('.hero img.hero-logo')
     await expect
       .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0)
 
     const box = (await logo.boundingBox())!
     const screen = page.viewportSize()!
-    const room = await page.locator('.navbar-banner').evaluate((el) => {
-      const style = getComputedStyle(el)
-      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-    })
+    const room = await page.locator('.hero .hero-layout').evaluate((el) => el.clientWidth)
     const ratio = await logo.evaluate(
       (img: HTMLImageElement) => img.naturalWidth / img.naturalHeight,
     )
     expect(box.width).toBeCloseTo(logoWidthFor(screen, room, ratio), 0)
 
-    // Under the bar, not beside it, and above "Promoções da semana".
-    for (const part of ['.navbar-brand', '.nav-account']) {
-      const above = (await page.locator(part).boundingBox())!
-      expect(above.y + above.height, `${part} above the logo`).toBeLessThanOrEqual(box.y + 1)
-    }
+    // Inside the offers' band, above "Promoções da semana".
+    const band = (await page.locator('.hero').boundingBox())!
+    expect(box.y, 'the logo inside the band').toBeGreaterThanOrEqual(band.y)
+    expect(box.y + box.height, 'the logo inside the band').toBeLessThanOrEqual(band.y + band.height)
     const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!
     expect(title.y, 'the offers title under the logo').toBeGreaterThanOrEqual(
       box.y + box.height - 1,
     )
 
-    // One image of the brand: the hero's own picture gives way to the logo.
+    // One image of the brand: not in the bar too, and no picture beside it.
+    await expect(page.locator('nav img')).toHaveCount(0)
     await expect(page.locator('.hero-image')).toHaveCount(0)
 
     // The logo costs height, and half of the first offer on the first screen

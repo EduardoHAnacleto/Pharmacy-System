@@ -2,8 +2,19 @@
   <header class="hero" :class="{ 'has-logo': hasLogo }">
     <div class="container px-4 px-lg-5">
       <div class="hero-layout">
+        <!--
+          THE LOGO, at the head of this band and above its title, as large as
+          the shop's artwork reads best: 90% of a phone's width, up to 800px on
+          a wide screen, as tall as the first screen allows (see the styles). In
+          the bar beside the name it was held to 32px high, too small to read.
+
+          No alt text: the shop's name is the link in the bar right above, as
+          text, and a screen reader saying it twice tells nobody anything.
+        -->
+        <img v-if="hasLogo" class="hero-logo" :src="settings.settings.logoUrl!" alt="" />
+
         <!-- THE BRAND: the shop's name in full, from 768px (THE FIRST SCREEN),
-             unless the shop's logo, right above this band, already shows it. -->
+             unless the shop's logo, at the head of this band, already shows it. -->
         <p class="hero-brand">{{ brand }}</p>
 
         <h1 class="hero-title">{{ t('home.heroTitle') }}</h1>
@@ -20,9 +31,9 @@
           every cold load. `loaded` turns true on a failed load as well, and the
           placeholder is the right picture then.
 
-          Not there at all when the shop has a logo: the logo's band sits right
-          above this one (NavBar.vue), large, and a small picture of the brand
-          under a large one only repeated it.
+          Not there at all when the shop has a logo: the logo heads this band
+          instead, large, and a small picture of the brand beside a large one
+          only repeated it.
         -->
         <img
           v-if="!hasLogo"
@@ -89,8 +100,8 @@ const brand = computed(() => settings.settings.storeName.trim())
 
 const subtitle = computed(() => settings.settings.tagline?.trim() || t('home.heroSubtitle'))
 
-// The logo's band right above this one (NavBar.vue) shows the brand, large;
-// this band then gives up its own picture and its line for the name.
+// A shop with a logo has it head this band, large, in place of the picture
+// beside the title and of the line for the name, which it shows already.
 const hasLogo = computed(() => Boolean(settings.settings.logoUrl?.trim()))
 
 // The address that failed, rather than a flag: a new address gets its own
@@ -248,22 +259,62 @@ const promises = computed<string[]>(() => {
 }
 
 /*
- * With the shop's logo right above this band (NavBar.vue): no picture here,
- * so the words have the whole width, one column at every size.
+ * With the shop's logo: the logo on a row of its own at the head, and no
+ * picture beside the words, which have the whole width - one column at every
+ * size.
  */
 .hero.has-logo .hero-layout {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: none;
   grid-template-areas:
+    'logo'
     'title'
     'sub'
     'promises';
 }
 
 /*
- * On a phone, the shop's logo takes a band of its own between the bar and
- * this one (NavBar.vue), large, and the first offer still has to be half on
- * screen - see THE FIRST SCREEN. As pills the promises took two rows there,
+ * 90% of the screen, at most 800px - the bundled artwork's own width, past
+ * which it would only blur - and never past this band's own padding, whatever
+ * the screen (max-width). contain: the whole logo, in its own proportions,
+ * whatever shape a shop's is. Rounded, as the picture it replaces was: the
+ * artwork usually carries a background of its own, here a block on the band.
+ */
+.hero-logo {
+  grid-area: logo;
+  justify-self: center;
+  display: block;
+  width: min(90vw, 800px);
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  border-radius: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+
+/*
+ * From 768px the width is no longer what runs out: the height is. On a laptop
+ * - 1280x720, 1366x768 - the bar, an 800x249 logo, the rest of this band, the
+ * filters and the count put the first offer almost entirely below the fold.
+ * So the logo may be as tall as the screen leaves once those, and half of the
+ * first offer, have their room - about 36rem of it - and up to 800px wide,
+ * which a 1920x1080 screen reaches. Never under 6rem: on a screen too short
+ * for both, the logo stays legible and the offer is the one that waits.
+ *
+ * width: auto, so max-width and max-height scale it down together, in its
+ * own proportions, instead of squashing it into a fixed box.
+ */
+@media (min-width: 768px) {
+  .hero-logo {
+    width: auto;
+    max-width: min(800px, 100%);
+    max-height: max(6rem, calc(100vh - 36rem));
+  }
+}
+
+/*
+ * On a phone, the shop's logo heads this band, large, and the first offer
+ * still has to be half on screen - see THE FIRST SCREEN. As pills the promises took two rows there,
  * 52px; as one line of text, dot-separated, the usual three take one. Still a
  * list, so a screen reader hears each promise; still wrapping when it does
  * not fit, rather than a row that scrolls sideways and hides the ones past
@@ -272,6 +323,10 @@ const promises = computed<string[]>(() => {
 @media (max-width: 767.98px) {
   .hero {
     padding: 0.6rem 0 0.65rem;
+  }
+
+  .hero-logo {
+    margin-bottom: 0.45rem;
   }
 
   /*
@@ -334,9 +389,9 @@ const promises = computed<string[]>(() => {
   }
 
   /*
-   * With the shop's logo right above: no line for the name either, which the
+   * With the shop's logo at the head: no line for the name either, which the
    * logo shows, and a tighter band - every row here is height the logo cannot
-   * have on a laptop's screen (NavBar.vue).
+   * have on a laptop's screen (.hero-logo above).
    */
   .hero.has-logo {
     padding: 0.85rem 0 0.95rem;

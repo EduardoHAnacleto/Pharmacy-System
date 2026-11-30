@@ -302,8 +302,8 @@ function toNumber(value: string | number): number | null {
 }
 
 /*
- * Tighter on a phone, where the shop's logo above the bar (NavBar.vue) leaves
- * less of the first screen for the first offer. After .chips on purpose: same
+ * Tighter on a phone, where the shop's logo in the offers' band (HeroBanner.vue)
+ * leaves less of the first screen for the first offer. After .chips on purpose: same
  * specificity, so the later rule is the one that applies. The !important
  * outranks Bootstrap's py-3 utility, which carries its own.
  */
@@ -329,7 +329,7 @@ function toNumber(value: string | number): number | null {
 /*
  * From 768px, one row: the category chips on the left, still scrolling
  * sideways, and the search beside them. Stacked, the two took a row each, and
- * with the shop's logo above the bar that second row was the difference
+ * with the shop's logo in the offers' band that second row was the difference
  * between the first offer on the first screen and below it.
  */
 @media (min-width: 768px) {
