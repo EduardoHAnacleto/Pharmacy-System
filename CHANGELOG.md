@@ -4,6 +4,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### Deploy: o login no GHCR com o token novo do GitHub
+
+- **O deploy parava em `docker login ghcr.io` com `denied: denied`.** Desde a
+  mudança de formato de 2026, o `GITHUB_TOKEN` dos jobs é um JWT
+  (`ghs_<app>_<header>.<payload>.<assinatura>`, uns 520 caracteres). O
+  `storefront-deploy` limpava o token deixando só letras, dígitos e `_`, para
+  tirar o BOM e o `\r` de um cliente Windows, e com isso tirava também os pontos
+  e hífens do JWT. Agora `.` e `-` ficam.
+  - Uma VPS já preparada guarda a cópia antiga do script, e o deploy só troca a
+    cópia depois de dar certo. Por isso, corrija-a uma vez à mão (o comando está
+    em `deploy/README.md`, seção 4).
+
 ### Contato da loja no `.env`
 
 - **Endereço, cidade, telefone, e-mail e o local do mapa** também entram pelo
