@@ -303,6 +303,21 @@ sudo -u deploy /opt/storefront/current/bin/storefront-compose exec -T db \
 Depois, entre no admin, crie uma promoção com imagem e confirme que a URL da
 imagem começa por `https://img.<domínio>/`.
 
+### Se o deploy parar em `docker login ghcr.io` com `denied: denied`
+
+A VPS foi preparada com um `storefront-deploy` anterior à correção do token JWT
+do GitHub (veja o CHANGELOG). Ele tira os pontos do token, e o GHCR o recusa. O
+deploy só troca o script depois de dar certo, então corrija a cópia da VPS uma
+vez:
+
+```bash
+sudo -u deploy sed -i 's|A-Za-z0-9_]/}|A-Za-z0-9._-]/}|' /opt/storefront/bin/storefront-deploy
+grep -n 'token=\${token' /opt/storefront/bin/storefront-deploy
+#   67:token=${token//[^A-Za-z0-9._-]/}
+```
+
+Depois rode de novo **Actions › Deploy** com o commit mais recente da `main`.
+
 ---
 
 ## 5. No dia a dia
