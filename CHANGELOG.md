@@ -4,6 +4,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### O ícone da farmácia
+
+- **A aba do navegador e a tela inicial do celular** mostram o ícone da farmácia
+  (o almofariz dourado com a folha), no lugar do logo do Vue que veio com o
+  projeto. Do mesmo desenho quadrado saem o `favicon.ico` (16, 32 e 48 px), o
+  ícone de 180 px do iPhone e os de 192 e 512 px do manifest, para o Android.
+- O manifest apontava para `logoFarma.png` dizendo que ele era um quadrado de
+  512 px. É uma faixa larga, que a tela inicial espremeria num quadrado.
+
 ### Deploy: o login no GHCR com o token novo do GitHub
 
 - **O deploy parava em `docker login ghcr.io` com `denied: denied`.** Desde a
