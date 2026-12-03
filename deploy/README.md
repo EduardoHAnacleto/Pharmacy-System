@@ -195,7 +195,8 @@ Gere cada segredo com `openssl rand -base64 48 | tr -d '/+=' | cut -c1-40`.
 | `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD` | dois segredos diferentes |
 | `JWT_SIGNING_KEY` | um segredo, 32 caracteres ou mais |
 | `STOREFRONT_ORIGIN` | `https://loja.<domínio>` |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | da seção 1.1 |
+| `R2_ACCOUNT_ID` | da seção 1.1: só os 32 caracteres do Account ID, sem `https://` nem `.r2.cloudflarestorage.com` (a URL que a tela do token mostra é montada a partir dele) |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | da seção 1.1 (32 e 64 caracteres) |
 | `R2_PUBLIC_BASE_URL` | `https://img.<domínio>` |
 | `CLOUDFLARE_TUNNEL_TOKEN` | da seção 1.3 |
 | `ADMIN_SEED_PASSWORD` | a senha do primeiro admin; apague a linha depois do primeiro login |
