@@ -4,6 +4,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### Imagens num bucket R2 com jurisdição
+
+- **`R2_JURISDICTION`** (`eu`, `fedramp` ou `us`) no `.env` da VPS, para um
+  bucket criado numa jurisdição do R2. Um bucket assim só responde no endereço
+  dela (`<id>.us.r2.cloudflarestorage.com`), e o compose montava sempre o
+  endereço padrão. O R2 respondia *Access Denied* a todo envio de imagem, e o
+  admin via só "Erro ao enviar a imagem", com chaves, bucket e domínio certos.
+  O backup externo usa a mesma jurisdição; um bucket de backup em outra usa
+  `BACKUP_S3_ENDPOINT`.
+- **`R2_ACCOUNT_ID`** leva só os 32 caracteres do ID. A tela do token do R2 mostra
+  a URL do endpoint ao lado das chaves, e com a URL inteira o endereço saía
+  dobrado (`https://https://…`).
+
 ### O ícone da farmácia
 
 - **A aba do navegador e a tela inicial do celular** mostram o ícone da farmácia
