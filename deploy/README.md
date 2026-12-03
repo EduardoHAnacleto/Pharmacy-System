@@ -205,6 +205,7 @@ Gere cada segredo com `openssl rand -base64 48 | tr -d '/+=' | cut -c1-40`.
 | `STORE_ADDRESS`, `STORE_CITY`, `STORE_PHONE`, `STORE_EMAIL` | como chegar e falar com a loja: página de contato, rodapé e "Sobre" |
 | `STORE_MAP_QUERY` | o que o mapa procura; vazio usa endereço + cidade, e coordenadas (`-25.4372,-54.4167`) dão o ponto exato |
 | `BACKUP_R2_BUCKET`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` | da seção 1.2 |
+| `BACKUP_R2_JURISDICTION` | a jurisdição do bucket de backup, se ele tiver uma; independente da `R2_JURISDICTION` das imagens. Vazio para nenhuma |
 
 O arquivo é do usuário `deploy`, com modo 600. Ele nunca vai para o git nem para
 o GitHub.

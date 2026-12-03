@@ -11,8 +11,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   dela (`<id>.us.r2.cloudflarestorage.com`), e o compose montava sempre o
   endereço padrão. O R2 respondia *Access Denied* a todo envio de imagem, e o
   admin via só "Erro ao enviar a imagem", com chaves, bucket e domínio certos.
-  O backup externo usa a mesma jurisdição; um bucket de backup em outra usa
-  `BACKUP_S3_ENDPOINT`.
+  O bucket de backup declara a dele à parte, em `BACKUP_R2_JURISDICTION`: os
+  dois buckets são criados separadamente, e um pode ter jurisdição sem o outro.
 - **`R2_ACCOUNT_ID`** leva só os 32 caracteres do ID. A tela do token do R2 mostra
   a URL do endpoint ao lado das chaves, e com a URL inteira o endereço saía
   dobrado (`https://https://…`).
