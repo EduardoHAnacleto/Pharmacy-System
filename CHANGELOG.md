@@ -4,8 +4,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
-### A imagem do topo, inteira e larga
+### Imagens inteiras na vitrine: o topo e as promoções
 
+- **As fotos das promoções aparecem inteiras** (`contain`) no quadrado do card.
+  Antes eram cortadas para preencher (`cover`): a primeira enviada em produção,
+  de 1774 × 887, perdia as duas pontas. A sobra fica na cor do card, e os cards
+  continuam todos da mesma altura. O mesmo vale para as miniaturas do carrinho.
+- **A prévia da imagem do topo no admin** usa o mesmo espaço 20:9 e o mesmo
+  `contain` da vitrine: o que o admin vê é o que o visitante vê.
 - **O espaço da imagem ao lado do título ficou largo:** 2,5 vezes a largura e
   1,5 vez a altura de antes, em proporção 20:9. São 27,5 × 12,4 rem a partir de
   768px e 10 × 4,5 rem no celular, nunca mais que cerca de 40% da tela.
