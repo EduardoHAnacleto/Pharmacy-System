@@ -4,6 +4,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### A imagem do topo, inteira e larga
+
+- **O espaço da imagem ao lado do título ficou largo:** 2,5 vezes a largura e
+  1,5 vez a altura de antes, em proporção 20:9. São 27,5 × 12,4 rem a partir de
+  768px e 10 × 4,5 rem no celular, nunca mais que cerca de 40% da tela.
+- **A imagem aparece inteira** (`contain`). Antes o espaço era 4:3 e cortava
+  (`cover`): de uma arte larga como a da FarmaVilmo (3,4:1) sobrava só o meio do
+  nome. O que o espaço tem a mais fica na cor da faixa.
+- A primeira oferta continua pelo menos metade visível sem rolar: 69% num
+  iPhone 14, 70% em 1280×720.
+
 ### Imagens num bucket R2 com jurisdição
 
 - **`R2_JURISDICTION`** (`eu`, `fedramp` ou `us`) no `.env` da VPS, para um

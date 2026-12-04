@@ -41,8 +41,8 @@
           :class="{ 'is-waiting': !settings.loaded }"
           :src="picture"
           alt=""
-          width="400"
-          height="300"
+          width="440"
+          height="198"
           decoding="async"
           @error="onPictureError"
         />
@@ -203,17 +203,24 @@ const promises = computed<string[]>(() => {
 }
 
 /*
- * Shorter than the title and the subtitle together, so it adds no height, and
- * narrow enough that the title still fits on one line beside it: at 92px wide
- * it wrapped onto two.
+ * A wide space, and the whole picture in it. It was 4:3 and `cover`, which cut
+ * a wide banner down to its middle - and a shop's artwork is usually a banner
+ * (FarmaVilmo's is 3.4:1), with the name running to its ends. `contain` shows
+ * all of it in its own proportions; what the space has to spare stays the
+ * band's colour. The space is fixed, not taken from the picture, so nothing
+ * moves when the picture arrives.
+ *
+ * 2.5 times the old width and 1.5 times its height, so 20:9: 10rem by 4.5rem
+ * on a phone, 27.5rem by 12.375rem from 768px (below). Never past about 40% of
+ * the screen's width, so the title keeps a column it can be read in.
  */
 .hero-image {
   grid-area: image;
   align-self: center;
-  width: 4rem;
+  width: min(10rem, 40vw);
   height: auto;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
+  aspect-ratio: 20 / 9;
+  object-fit: contain;
   border-radius: 0.75rem;
 }
 
@@ -385,7 +392,7 @@ const promises = computed<string[]>(() => {
   }
 
   .hero-image {
-    width: 11rem;
+    width: min(27.5rem, 42vw);
   }
 
   /*
