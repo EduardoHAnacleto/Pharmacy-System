@@ -10,14 +10,14 @@ import { useSettingsStore } from '@/stores/settings'
 import type { ItemPromotion } from '@/types/itemPromotion'
 
 const categoriesApi = {
-  getCategories: vi.fn(),
+  getAdminCategories: vi.fn(),
   createCategory: vi.fn(),
   renameCategory: vi.fn(),
   deleteCategory: vi.fn(),
 }
 
 vi.mock('@/services/itemPromotionService', () => ({
-  getCategories: (...a: unknown[]) => categoriesApi.getCategories(...a),
+  getAdminCategories: (...a: unknown[]) => categoriesApi.getAdminCategories(...a),
   createCategory: (...a: unknown[]) => categoriesApi.createCategory(...a),
   renameCategory: (...a: unknown[]) => categoriesApi.renameCategory(...a),
   deleteCategory: (...a: unknown[]) => categoriesApi.deleteCategory(...a),
@@ -129,7 +129,7 @@ describe('AdminView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     Object.values(categoriesApi).forEach((fn) => fn.mockReset())
-    categoriesApi.getCategories.mockResolvedValue([
+    categoriesApi.getAdminCategories.mockResolvedValue([
       { id: 1, name: 'Generico' },
       { id: 2, name: 'Higiene' },
     ])
@@ -193,7 +193,7 @@ describe('AdminView', () => {
   })
 
   it('says so when there is nothing to list', async () => {
-    categoriesApi.getCategories.mockRejectedValue(new Error('offline'))
+    categoriesApi.getAdminCategories.mockRejectedValue(new Error('offline'))
     await mountAdmin()
 
     const text = wrapper.text()

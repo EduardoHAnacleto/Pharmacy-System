@@ -453,7 +453,7 @@ import { useAuthStore } from '@/stores/auth'
 import {
   createCategory,
   deleteCategory,
-  getCategories,
+  getAdminCategories,
   renameCategory,
   type Category,
 } from '@/services/itemPromotionService'
@@ -859,7 +859,7 @@ async function remove(category: Category) {
 
 async function loadCategories() {
   try {
-    categories.value = await getCategories()
+    categories.value = await getAdminCategories()
 
     for (const category of categories.value) {
       categoryDrafts[category.id] = category.name
