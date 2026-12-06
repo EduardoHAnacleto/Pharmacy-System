@@ -370,4 +370,4 @@ Auckland, Nova Zelândia.
 - 💼 <https://linkedin.com/in/eduardohipolitoanacleto>
 - 🐙 <https://github.com/EduardoHAnacleto>
 
-Licença: [MIT](LICENSE).
+Licença: todos os direitos reservados; o código está disponível só para avaliação (termos em [LICENSE](LICENSE)). Uso em produção ou comercial exige um acordo por escrito.
